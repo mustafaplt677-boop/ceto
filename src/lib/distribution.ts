@@ -40,8 +40,9 @@ export function projectedPrize(sales: number, poolBefore: number, winnerPercenta
 }
 
 /**
- * Splits base = sales + poolBefore. Explicit shares are floored; any rounding remainder is
- * added to the prize pool so payout + house + carry always equals the base exactly.
+ * Splits base = sales + poolBefore. Explicit shares are floored. When the pool ratio is 0,
+ * the rounding remainder goes to the house so the pool stays at 0; otherwise it is added
+ * to the pool so payout + house + carry always equals the base exactly.
  */
 export function computeDistribution(
   sales: number,
@@ -50,14 +51,26 @@ export function computeDistribution(
   ratios: DistributionRatios,
 ): DistributionBreakdown {
   const base = Math.max(0, Math.floor(sales)) + Math.max(0, Math.floor(poolBefore));
+  const pct = (value: number) => Math.max(0, Math.floor(value));
   if (hasWinner) {
-    const winnerPayout = Math.floor((base * Math.max(0, Math.floor(ratios.winnerPercentage))) / 100);
-    const houseAmount = Math.floor((base * Math.max(0, Math.floor(ratios.housePercentage))) / 100);
-    const carryAmount = base - winnerPayout - houseAmount;
+    const winnerPercentage = pct(ratios.winnerPercentage);
+    const housePercentage = pct(ratios.housePercentage);
+    const carryPercentage = pct(ratios.carryPercentage);
+    const winnerPayout = Math.floor((base * winnerPercentage) / 100);
+    const houseFloor = Math.floor((base * housePercentage) / 100);
+    const carryFloor = Math.floor((base * carryPercentage) / 100);
+    const remainder = Math.max(0, base - winnerPayout - houseFloor - carryFloor);
+    const houseAmount = carryPercentage === 0 ? houseFloor + remainder : houseFloor;
+    const carryAmount = carryPercentage === 0 ? 0 : carryFloor + remainder;
     return { base, winnerPayout, houseAmount, carryAmount, poolAfter: carryAmount };
   }
-  const houseAmount = Math.floor((base * Math.max(0, Math.floor(ratios.noWinnerHousePercentage))) / 100);
-  const carryAmount = base - houseAmount;
+  const housePercentage = pct(ratios.noWinnerHousePercentage);
+  const carryPercentage = pct(ratios.noWinnerCarryPercentage);
+  const houseFloor = Math.floor((base * housePercentage) / 100);
+  const carryFloor = Math.floor((base * carryPercentage) / 100);
+  const remainder = Math.max(0, base - houseFloor - carryFloor);
+  const houseAmount = carryPercentage === 0 ? houseFloor + remainder : houseFloor;
+  const carryAmount = carryPercentage === 0 ? 0 : carryFloor + remainder;
   return { base, winnerPayout: 0, houseAmount, carryAmount, poolAfter: carryAmount };
 }
 
@@ -82,8 +95,9 @@ export type ConsolationSplit = {
 
 /**
  * Splits base = sales + poolBefore into house, three lucky shares and the prize pool carry.
- * Explicit shares are floored; any rounding remainder goes to the prize pool so the sum
- * always equals the base exactly.
+ * Explicit shares are floored. When the pool ratio is 0, the rounding remainder goes to the
+ * house so the pool stays at 0; otherwise it is added to the pool so the sum always equals
+ * the base exactly.
  */
 export function computeConsolation(
   sales: number,
@@ -92,11 +106,16 @@ export function computeConsolation(
 ): ConsolationSplit {
   const base = Math.max(0, Math.floor(sales)) + Math.max(0, Math.floor(poolBefore));
   const pct = (value: number) => Math.max(0, Math.floor(value));
-  const houseAmount = Math.floor((base * pct(ratios.housePercentage)) / 100);
+  const housePercentage = pct(ratios.housePercentage);
+  const carryPercentage = pct(ratios.carryPercentage);
+  const houseFloor = Math.floor((base * housePercentage) / 100);
   const lucky1 = Math.floor((base * pct(ratios.lucky1Percentage)) / 100);
   const lucky2 = Math.floor((base * pct(ratios.lucky2Percentage)) / 100);
   const lucky3 = Math.floor((base * pct(ratios.lucky3Percentage)) / 100);
-  const carryAmount = Math.max(0, base - houseAmount - lucky1 - lucky2 - lucky3);
+  const carryFloor = Math.floor((base * carryPercentage) / 100);
+  const remainder = Math.max(0, base - houseFloor - lucky1 - lucky2 - lucky3 - carryFloor);
+  const houseAmount = carryPercentage === 0 ? houseFloor + remainder : houseFloor;
+  const carryAmount = carryPercentage === 0 ? 0 : carryFloor + remainder;
   return { base, houseAmount, lucky1, lucky2, lucky3, carryAmount, poolAfter: carryAmount };
 }
 

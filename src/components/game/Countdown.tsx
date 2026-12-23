@@ -35,12 +35,12 @@ export function Countdown({ round, running, serverNow, compact = false }: Props)
         // Minimum reached: the extra joining window is running, selection is still locked.
         seconds = Math.max(0, Math.ceil((active.extraJoinEndsAt - now) / 1000));
         label = "Ek Katılım Süresi";
-        hint = "Yeni oyuncular hâlâ katılabilir. Süre bitince otomatik kutular dağıtılır ve kare seçimi açılır.";
+        hint = "Yeni oyuncular hâlâ katılabilir. Süre bitince kare seçimi açılır.";
         color = seconds <= 10 ? "text-alert animate-urgent" : "text-gold";
       } else if (active.extraJoinEndsAt) {
         seconds = 0;
-        label = "Kutular Dağıtılıyor";
-        hint = "Ek katılım süresi doldu; otomatik kutular dağıtılıyor ve kare seçimi açılıyor…";
+        label = "Seçim Açılıyor";
+        hint = "Ek katılım süresi doldu; kare seçimi açılıyor…";
         color = "text-gold";
       } else {
         // Joining phase has no deadline: it lasts until the minimum number of participants joins.

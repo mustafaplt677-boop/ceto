@@ -79,7 +79,7 @@ export const LIMITS = {
   lucky2Percentage: { min: 0, max: 100 },
   lucky3Percentage: { min: 0, max: 100 },
   extraJoinMs: { min: 0, max: 300_000 },
-  totalAutoBoxes: { min: 1, max: 100_000 },
+  totalAutoBoxes: { min: 0, max: 100_000 },
 } as const;
 
 export const WINNER_ANIMATION_MS = 5_000;

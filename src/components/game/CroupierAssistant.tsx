@@ -313,12 +313,10 @@ export function CroupierAssistant({
           "HOŞ GELDİN",
           "join",
           purchaseOpenNow
-            ? round.allowFreeBoxSelection === false
-              ? `Hoş geldin! El #${round.id} başladı, otomatik kutular tanımlandı. Bu elde boşta kutu seçimi kapalıdır.`
-              : `Hoş geldin! El #${round.id} başladı, satın alma açık. Daha çok kutu seç, şansını katla!`
+            ? `Hoş geldin! El #${round.id} başladı, satın alma açık. Karelerini tıklayarak veya rastgele seçerek alabilirsin!`
             : extraJoinLeft !== null && extraJoinLeft > 0
-              ? `Hoş geldin! El #${round.id} için ek katılım süresi işliyor: ${extraJoinLeft} sn. Yeni oyuncular hâlâ katılabilir; süre bitince otomatik kutular dağıtılıp satın alma açılır.`
-              : `Hoş geldin! El #${round.id} için katılım açık. "Oyuna Katıl" butonuna bas; en az ${round.minParticipants} katılımcıya ulaşılınca ek katılım süresi başlar, süre bitince otomatik kutular dağıtılıp satın alma açılır.${remaining > 0 ? ` ${remaining} katılımcı daha gerekli.` : ""}`,
+              ? `Hoş geldin! El #${round.id} için ek katılım süresi işliyor: ${extraJoinLeft} sn. Yeni oyuncular hâlâ katılabilir; süre bitince kare seçimi açılır.`
+              : `Hoş geldin! El #${round.id} için katılım açık. "Oyuna Katıl" butonuna bas; en az ${round.minParticipants} katılımcıya ulaşılınca ek katılım süresi başlar, süre bitince kare seçimi açılır.${remaining > 0 ? ` ${remaining} katılımcı daha gerekli.` : ""}`,
         );
       }
       return;
@@ -330,7 +328,7 @@ export function CroupierAssistant({
       enqueue(
         "İPTAL",
         "warn",
-        `El #${lastCancelled.roundId} yeterli katılımcıya (${lastCancelled.minParticipants}) ulaşamadığı için iptal edildi. Yeni el birazdan başlıyor!`,
+        `El #${lastCancelled.roundId} iptal edildi. Yeni el birazdan başlıyor!`,
       );
     }
 
@@ -347,18 +345,14 @@ export function CroupierAssistant({
           "join",
           purchaseOpenNow
             ? `El #${round.id} başladı! Satın alma açık, karelerini seçmeye başlayabilirsin. Daha çok kutu seç, şansını katla!`
-            : `El #${round.id} başladı! "Oyuna Katıl" butonuna bas; en az ${round.minParticipants} katılımcıya ulaşılınca ek katılım süresi başlar, süre bitince otomatik kutular dağıtılıp satın alma açılır.`,
+            : `El #${round.id} başladı! "Oyuna Katıl" butonuna bas; en az ${round.minParticipants} katılımcıya ulaşılınca ek katılım süresi başlar, süre bitince kare seçimi açılır.`,
         );
       }
     } else if (round) {
       if (purchaseOpenNow && !t.purchaseOpen) {
         t.purchaseOpen = true;
         t.participants = participants;
-        const openingText = round.autoBoxesDistributed
-          ? round.allowFreeBoxSelection === false
-            ? `Katılımcı sayısı kesinleşti (${participants} kişi) ve otomatik kutular dağıtıldı! Bu elde boşta kutu seçimi kapalıdır. Yeni el için hazır ol!`
-            : `Katılımcı sayısı kesinleşti (${participants} kişi) ve otomatik kutular dağıtıldı! Kalan boş kareleri seçebilirsin. Toplam dağıtılacak ikramiye ${formatNumber(round.prize)} kredi — daha çok kutu seç, şansını katla!`
-          : `Çekilişe katılan katılımcı ${participants} kişi oldu! Satın alma işlemi açılmıştır. Toplam dağıtılacak ikramiye ${formatNumber(round.prize)} kredi — daha çok kutu seç, şansını katla!`;
+        const openingText = `Katılımcı sayısı kesinleşti (${participants} kişi)! Kare seçimi açıldı; karelerini tıklayarak veya rastgele seçerek alabilirsin. Toplam dağıtılacak ikramiye ${formatNumber(round.prize)} kredi — daha çok kutu seç, şansını katla!`;
         enqueue("SATIN ALMA AÇILDI", "open", openingText);
       } else if (participants > t.participants) {
         t.participants = participants;
@@ -370,12 +364,10 @@ export function CroupierAssistant({
             remaining > 0
               ? `Çekilişe katılan katılımcı ${participants} kişi oldu! Katılım için ${remaining} katılımcı daha gerekli.`
               : purchaseOpenNow
-                ? round.allowFreeBoxSelection === false
-                  ? `Çekilişe katılan katılımcı ${participants} kişi oldu! Otomatik kutular tanımlandı.`
-                  : `Çekilişe katılan katılımcı ${participants} kişi oldu! Satın alma açık, karelerini seçebilirsin.`
+                ? `Çekilişe katılan katılımcı ${participants} kişi oldu! Satın alma açık, karelerini seçebilirsin.`
                 : extraJoinLeft !== null && extraJoinLeft > 0
-                  ? `Çekilişe katılan katılımcı ${participants} kişi oldu! Ek katılım süresi başladı: ${extraJoinLeft} sn. Yeni oyuncular hâlâ katılabilir; süre bitince otomatik kutular dağıtılıp kare seçimi açılacak.`
-                  : `Çekilişe katılan katılımcı ${participants} kişi oldu! Ek katılım süresi doldu, otomatik kutular dağıtılıyor…`,
+                  ? `Çekilişe katılan katılımcı ${participants} kişi oldu! Ek katılım süresi başladı: ${extraJoinLeft} sn. Yeni oyuncular hâlâ katılabilir; süre bitince kare seçimi açılacak.`
+                  : `Çekilişe katılan katılımcı ${participants} kişi oldu! Ek katılım süresi doldu, kare seçimi açılıyor…`,
           );
         }
       } else if (participants < t.participants) {
@@ -506,7 +498,7 @@ export function CroupierAssistant({
       return {
         tag: "İPTAL",
         tone: "warn",
-        text: "El yeterli katılımcıya ulaşamadığı için iptal edildi. Yeni el birazdan başlıyor!",
+        text: "El iptal edildi. Yeni el birazdan başlıyor!",
       };
     }
     if (round.status === "drawn") {
@@ -534,20 +526,13 @@ export function CroupierAssistant({
         return {
           tag: "EK KATILIM",
           tone: "open",
-          text: `Katılımcı şartı sağlandı! Ek katılım süresi: ${extraLeft} sn. Yeni oyuncular hâlâ katılabilir; süre bitince otomatik kutular dağıtılıp kare seçimi açılacak.`,
+          text: `Katılımcı şartı sağlandı! Ek katılım süresi: ${extraLeft} sn. Yeni oyuncular hâlâ katılabilir; süre bitince kare seçimi açılacak.`,
         };
       }
       return {
-        tag: "KUTU DAĞITIMI",
+        tag: "SEÇİM AÇILIYOR",
         tone: "open",
-        text: "Ek katılım süresi doldu! Otomatik kutular dağıtılıyor, kare seçimi birazdan açılacak…",
-      };
-    }
-    if (round.allowFreeBoxSelection === false) {
-      return {
-        tag: "OTOMATİK KUTULAR",
-        tone: "open",
-        text: "Otomatik kutular dağıtıldı! Bu elde boşta kutu seçimi kapalıdır; kutularınız tanımlandı. Çekilişi bekle!",
+        text: "Ek katılım süresi doldu! Kare seçimi açılıyor; karelerini tıklayarak veya rastgele seçerek alabilirsin.",
       };
     }
     if (phase === "waiting") {
@@ -570,10 +555,8 @@ export function CroupierAssistant({
         : remaining > 0
           ? `Çekilişe katılan katılımcı ${participants} kişi oldu! Katılımın tamamlanması için ${remaining} katılımcı daha gerekli.`
           : round.purchaseOpen
-            ? round.allowFreeBoxSelection === false
-              ? `Çekilişe katılan katılımcı ${participants} kişi oldu! Otomatik kutular tanımlandı.`
-              : `Çekilişe katılan katılımcı ${participants} kişi oldu! Satın alma açık, karelerini seçebilirsin!`
-            : `Çekilişe katılan katılımcı ${participants} kişi oldu! Katılımcı şartı sağlandı, ek katılım süresi işliyor, ardından otomatik kutular dağıtılacak.`,
+            ? `Çekilişe katılan katılımcı ${participants} kişi oldu! Satın alma açık, karelerini seçebilirsin!`
+            : `Çekilişe katılan katılımcı ${participants} kişi oldu! Katılımcı şartı sağlandı, ek katılım süresi işliyor, ardından kare seçimi açılacak.`,
     );
   }
 

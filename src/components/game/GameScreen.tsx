@@ -139,13 +139,11 @@ export function GameScreen() {
         extraJoinLeft !== null
           ? `Ek katılım süresi devam ediyor (${extraJoinLeft} sn). Kare seçimi süre bitince açılacak.`
           : extraJoinEnded
-            ? "Ek katılım süresi doldu. Otomatik kutular dağıtılıp kare seçimi açılıyor."
+            ? "Ek katılım süresi doldu. Kare seçimi açılıyor."
             : `Satın alma henüz açılmadı. En az ${minParticipants} katılımcıya ulaşılması gerekiyor (${participants}/${minParticipants}).`,
       );
     } else if (!joined) {
       toast.info("Kare seçebilmek için önce 'Oyuna Katıl' butonuna basın.");
-    } else if (round && round.allowFreeBoxSelection === false) {
-      toast.info("Bu elde boşta kutu seçimi kapalıdır; otomatik kutularınız tanımlandı.");
     } else if (round && round.maxBoxesPerPlayer !== null && myCells.length + count > round.maxBoxesPerPlayer) {
       toast.error(`Bu elde en fazla ${formatNumber(round.maxBoxesPerPlayer)} kare alabilirsiniz (mevcut: ${myCells.length}).`);
     } else if (me.balance < count * price) {
@@ -189,7 +187,7 @@ export function GameScreen() {
         result.purchaseOpen
           ? "Oyuna katıldınız! Katılım kapandı, kare seçimi açık."
           : left !== null
-            ? `Oyuna katıldınız (${result.participants}/${minParticipants}). Ek katılım süresi başladı: ${left} sn sonra otomatik kutular dağıtılıp seçim açılacak.`
+            ? `Oyuna katıldınız (${result.participants}/${minParticipants}). Ek katılım süresi başladı: ${left} sn sonra kare seçimi açılacak.`
             : `Oyuna katıldınız (${result.participants}/${minParticipants}). Katılımcı şartı sağlanınca satın alma açılacak.`,
       );
       refresh();
@@ -299,7 +297,7 @@ export function GameScreen() {
         type="button"
         className={`btn btn-gold flex-1 max-sm:!gap-1 max-sm:!px-2 max-sm:!text-[13px] sm:flex-none ${compact ? "btn-sm" : "!h-10"}`}
         onClick={buyRandom}
-        disabled={randomBusy || (!!me && (!canSelect || round?.allowFreeBoxSelection === false))}
+        disabled={randomBusy || (!!me && !canSelect)}
       >
         {randomBusy ? <Spinner size={15} /> : <Shuffle size={15} />}
         Rastgele al
@@ -326,7 +324,7 @@ export function GameScreen() {
     myName,
     pending,
     winningCell,
-    locked: !selectionOpen || !purchaseOpen || (!!me && !joined) || round?.allowFreeBoxSelection === false,
+    locked: !selectionOpen || !purchaseOpen || (!!me && !joined),
     onPick,
   };
 
@@ -411,15 +409,11 @@ export function GameScreen() {
                 : remainingNeeded > 0
                   ? `Oyunun başlaması için ${remainingNeeded} katılımcı daha gerekli. Satın alma, katılımcı şartı sağlanınca açılır.`
                   : purchaseOpen
-                    ? round.autoBoxesDistributed
-                      ? round.allowFreeBoxSelection === false
-                        ? "Otomatik kutular dağıtıldı! Bu elde boşta kutu seçimi kapalıdır."
-                        : "Otomatik kutular dağıtıldı! Kare seçimi açık; kalan boş kareleri seçebilirsiniz."
-                      : "Satın alma işlemi açılmıştır! Artık kare seçebilirsiniz."
+                    ? "Satın alma işlemi açılmıştır! Kareler boştadır; tıklayarak veya rastgele seçerek karelerinizi alabilirsiniz."
                     : extraJoinLeft !== null
                       ? `Katılımcı şartı sağlandı! Ek katılım süresi: ${extraJoinLeft} sn. Bu sürede yeni oyuncular katılabilir; kare seçimi süre bitince açılacak.`
                       : extraJoinEnded
-                        ? "Ek katılım süresi doldu; otomatik kutular dağıtılıyor ve seçim açılıyor…"
+                        ? "Ek katılım süresi doldu; kare seçimi açılıyor…"
                         : "Katılım açık; yeterli katılımcıya ulaşılınca ek katılım süresi başlar."}
             </p>
             <p className="mt-1 text-[11px] text-ink/55">
@@ -436,13 +430,11 @@ export function GameScreen() {
                   <span className="inline-flex h-10 items-center gap-1.5 rounded-md border border-gold/50 bg-gold/10 px-3 text-sm font-extrabold text-gold">
                     <Check size={16} aria-hidden />
                     {purchaseOpen
-                      ? round.allowFreeBoxSelection === false
-                        ? "Katıldınız — otomatik kutular tanımlandı"
-                        : "Katıldınız — kare seçebilirsiniz"
+                      ? "Katıldınız — kare seçebilirsiniz"
                       : extraJoinLeft !== null
                         ? `Katıldınız — ek katılım süresi (${extraJoinLeft} sn)`
                         : extraJoinEnded
-                          ? "Katıldınız — otomatik kutular dağıtılıyor"
+                          ? "Katıldınız — kare seçimi açılıyor"
                           : "Katıldınız — katılımcı şartı bekleniyor"}
                   </span>
                 ) : (
@@ -462,7 +454,7 @@ export function GameScreen() {
           )}
           {cancelledRecently && lastCancelled && (
             <div role="status" className="rounded-lg border border-gold/50 bg-gold/10 px-3 py-2 text-sm font-semibold text-gold">
-              El #{lastCancelled.roundId} yeterli katılımcıya ({lastCancelled.minParticipants}) ulaşamadığı için iptal edildi.
+              El #{lastCancelled.roundId} iptal edildi; yeni el başlatıldı.
             </div>
           )}
 
@@ -482,20 +474,16 @@ export function GameScreen() {
             {round?.status === "open" && selectionOpen && !purchaseOpen && (
               <p className="border-b border-line bg-gold/10 px-3 py-2 text-sm font-semibold text-gold">
                 {extraJoinEnded
-                  ? "Ek katılım süresi doldu. Otomatik kutular dağıtılıyor; kare seçimi birazdan açılacak."
+                  ? "Ek katılım süresi doldu; kare seçimi açılıyor…"
                   : extraJoinLeft !== null
-                    ? `Ek katılım süresi: ${extraJoinLeft} sn. Yeni oyuncular hâlâ katılabilir; bu sürede kare seçimi kapalıdır. Süre bitince otomatik kutular dağıtılır ve kare seçimi açılır.`
-                    : `Katılım aşaması: Satın alma henüz açılmadı. Oyuna Katıl ile katılın; en az ${minParticipants} katılımcıya ulaşıldığında ek katılım süresi başlar, süre bitince otomatik kutular dağıtılır ve kare seçimi açılır. Katılım için süre sınırı yoktur.`}
+                    ? `Ek katılım süresi: ${extraJoinLeft} sn. Yeni oyuncular hâlâ katılabilir; bu sürede kare seçimi kapalıdır. Süre bitince kare seçimi açılır.`
+                    : `Katılım aşaması: Satın alma henüz açılmadı. Oyuna Katıl ile katılın; en az ${minParticipants} katılımcıya ulaşıldığında ek katılım süresi başlar, süre bitince kare seçimi açılır. Katılım için süre sınırı yoktur.`}
               </p>
             )}
             {round?.status === "open" && selectionOpen && purchaseOpen && (
               <p className="border-b border-line bg-gold/10 px-3 py-2 text-sm font-semibold text-gold">
                 {joined
-                  ? round.autoBoxesDistributed
-                    ? round.allowFreeBoxSelection === false
-                      ? "Otomatik kutular dağıtıldı — bu elde boşta kutu seçimi kapalıdır."
-                      : "Otomatik kutular dağıtıldı — kalan boş kareleri seçebilirsiniz."
-                    : "Satın alma işlemi açılmıştır — artık kare seçebilirsiniz."
+                  ? "Satın alma işlemi açılmıştır — boş kareleri tıklayarak veya rastgele seçerek alabilirsiniz."
                   : "Satın alma işlemi açılmıştır! Kare seçebilmek için önce Oyuna Katıl butonuna basın."}
               </p>
             )}

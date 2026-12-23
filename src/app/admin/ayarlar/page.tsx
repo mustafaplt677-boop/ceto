@@ -8,7 +8,6 @@ import { useToast } from "@/components/providers";
 import { Badge, ConfirmDialog, ErrorNote, Loading, Spinner } from "@/components/ui";
 import { api } from "@/lib/client";
 import {
-  BOX_NUMBERING_METHODS,
   CELL_PRICE,
   LIMITS,
   PHASE_LABELS,
@@ -16,12 +15,11 @@ import {
   WINNER_SHARE_METHODS,
   WITHDRAW_MODES,
   WITHDRAW_MODE_DESCRIPTIONS,
-  type BoxNumberingMethod,
   type TieBreakMethod,
   type WinnerShareMethod,
   type WithdrawMode,
 } from "@/lib/constants";
-import { autoQuota, capacityFor, computeConsolation, computeDistribution } from "@/lib/distribution";
+import { capacityFor, computeConsolation, computeDistribution } from "@/lib/distribution";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import type { InfoRuleRow, SettingsData } from "@/lib/types";
 
@@ -37,9 +35,6 @@ type GameDraft = {
 type CapacityDraft = {
   per: string;
   max: string;
-  totalAuto: string;
-  numbering: BoxNumberingMethod;
-  freeSelection: boolean;
 };
 
 type DistributionDraft = {
@@ -151,31 +146,17 @@ export default function SettingsPage() {
   const capacity: CapacityDraft = capacityDraft ?? {
     per: String(data.boxesPerParticipant),
     max: String(data.maxBoxesPerPlayer),
-    totalAuto: String(data.totalAutoBoxes),
-    numbering: data.boxNumberingMethod,
-    freeSelection: data.allowFreeBoxSelection,
   };
   const capacityDirty =
     Number(capacity.per) !== data.boxesPerParticipant ||
-    Number(capacity.max) !== data.maxBoxesPerPlayer ||
-    Number(capacity.totalAuto) !== data.totalAutoBoxes ||
-    capacity.numbering !== data.boxNumberingMethod ||
-    capacity.freeSelection !== data.allowFreeBoxSelection;
+    Number(capacity.max) !== data.maxBoxesPerPlayer;
   const capacityPer = parseWhole(capacity.per);
   const capacityMax = parseWhole(capacity.max);
-  const capacityTotalAuto = parseWhole(capacity.totalAuto);
   const previewMin = parseWhole(game.minParticipants) ?? data.minParticipants;
   const previewPer =
     capacityPer !== null && capacityPer >= LIMITS.boxesPerParticipant.min && capacityPer <= LIMITS.boxesPerParticipant.max
       ? capacityPer
       : null;
-  const previewTotalAuto =
-    capacityTotalAuto !== null &&
-    capacityTotalAuto >= LIMITS.totalAutoBoxes.min &&
-    capacityTotalAuto <= LIMITS.totalAutoBoxes.max
-      ? capacityTotalAuto
-      : null;
-  const previewMax = capacityMax !== null && capacityMax >= LIMITS.maxBoxesPerPlayer.min ? capacityMax : null;
   const capacityPreview =
     previewPer !== null
       ? [...new Set([Math.max(1, previewMin - 1), previewMin, previewMin + 1, previewMin * 2])]
@@ -186,14 +167,6 @@ export default function SettingsPage() {
               boxesPerParticipant: previewPer,
               minParticipants: previewMin,
             }),
-            quota:
-              previewTotalAuto !== null && participants >= previewMin
-                ? autoQuota(participants, {
-                    boxesPerParticipant: previewPer,
-                    totalAutoBoxes: previewTotalAuto,
-                    maxBoxesPerPlayer: previewMax,
-                  })
-                : null,
           }))
       : [];
 
@@ -435,14 +408,13 @@ export default function SettingsPage() {
   async function saveCapacity(event: FormEvent) {
     event.preventDefault();
     if (!data || !capacityDirty) return;
-    if (capacityPer === null || capacityMax === null || capacityTotalAuto === null) {
-      toast.error("Kapasite ve kutu alanları tam sayı olmalı.");
+    if (capacityPer === null || capacityMax === null) {
+      toast.error("Kapasite alanları tam sayı olmalı.");
       return;
     }
     const checks: [string, number, { min: number; max: number }][] = [
       ["Katılımcı başına kare", capacityPer, LIMITS.boxesPerParticipant],
       ["Oyuncu başına en fazla kare", capacityMax, LIMITS.maxBoxesPerPlayer],
-      ["Toplam otomatik kutu sayısı", capacityTotalAuto, LIMITS.totalAutoBoxes],
     ];
     for (const [label, value, limit] of checks) {
       if (value < limit.min || value > limit.max) {
@@ -450,12 +422,9 @@ export default function SettingsPage() {
         return;
       }
     }
-    const body: Record<string, number | string | boolean> = {};
+    const body: Record<string, number> = {};
     if (capacityPer !== data.boxesPerParticipant) body.boxesPerParticipant = capacityPer;
     if (capacityMax !== data.maxBoxesPerPlayer) body.maxBoxesPerPlayer = capacityMax;
-    if (capacityTotalAuto !== data.totalAutoBoxes) body.totalAutoBoxes = capacityTotalAuto;
-    if (capacity.numbering !== data.boxNumberingMethod) body.boxNumberingMethod = capacity.numbering;
-    if (capacity.freeSelection !== data.allowFreeBoxSelection) body.allowFreeBoxSelection = capacity.freeSelection;
     if (Object.keys(body).length === 0) {
       toast.info("Değiştirilecek bir ayar yok.");
       return;
@@ -832,7 +801,7 @@ export default function SettingsPage() {
           <p className="mt-2 text-xs text-ink/55">
             Katılım aşaması, katılımcı sayısı minimuma ulaşana kadar süre sınırı olmadan açık kalır. Minimum sağlanınca{" "}
             {Number.isFinite(Number(game.extraJoinSec)) ? Number(game.extraJoinSec) : "—"} sn ek katılım süresi başlar; bu sürede
-            yeni oyuncular katılabilir, kare seçimi kapalıdır. Süre bitince otomatik kutular dağıtılır ve seçim süresi başlar.
+            yeni oyuncular katılabilir, kare seçimi kapalıdır. Süre bitince kare seçimi açılır ve seçimi oyuncular kendisi yapar.
             Satın alma açıldıktan sonra minimum katılımcı yükseltilmişse ve seçim süresi dolduğunda katılımcı sayısı minimumun
             altındaysa el iptal edilir, kare kredileri iade edilir ve yeni el açılır. Değişiklikler bir sonraki elde geçerli olur.
             Toplam el süresi:{" "}
@@ -858,7 +827,7 @@ export default function SettingsPage() {
         <form onSubmit={saveCapacity} className="panel p-5 md:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-gold">
-              <Grid3x3 size={15} aria-hidden /> Kutu Kapasitesi ve Otomatik Dağıtım
+              <Grid3x3 size={15} aria-hidden /> Kutu Kapasitesi
             </h2>
             {capacityDirty && <Badge tone="gold">Kaydedilmemiş değişiklik</Badge>}
           </div>
@@ -867,9 +836,10 @@ export default function SettingsPage() {
             katılımcıyla birlikte <strong className="text-ink/85">katılımcı başına kare</strong> kadar büyür:{" "}
             <strong className="text-ink/85">kapasite = katılımcı sayısı × katılımcı başına kare</strong>. Örneğin{" "}
             {formatNumber(data.minParticipants)} katılımcı × {formatNumber(data.boxesPerParticipant)} kare ={" "}
-            {formatNumber(data.minParticipants * data.boxesPerParticipant)} kare.
+            {formatNumber(data.minParticipants * data.boxesPerParticipant)} kare. Kareler otomatik dağıtılmaz; oyuncular
+            boş kareleri tıklayarak veya rastgele seçerek kendileri alır.
           </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="field-label">Katılımcı başına kare</span>
               <input
@@ -894,57 +864,6 @@ export default function SettingsPage() {
               />
               <span className="mt-1 block text-xs text-ink/50">Toplam kapasiteden bağımsız kişisel satın alma sınırı.</span>
             </label>
-            <label className="block">
-              <span className="field-label">Toplam otomatik kutu sayısı</span>
-              <input
-                className="field"
-                type="number"
-                min={LIMITS.totalAutoBoxes.min}
-                max={LIMITS.totalAutoBoxes.max}
-                value={capacity.totalAuto}
-                onChange={(e) => setCapacityDraft({ ...capacity, totalAuto: e.target.value })}
-              />
-              <span className="mt-1 block text-xs text-ink/50">
-                Ek katılım bitince katılımcılara eşit dağıtılacak toplam kutu (katılımcı başına hak = min(katılımcı başına kare,
-                toplam ÷ katılımcı, kişisel sınır)).
-              </span>
-            </label>
-            <label className="block">
-              <span className="field-label">Kutu numaralandırma yöntemi</span>
-              <select
-                className="field"
-                value={capacity.numbering}
-                onChange={(e) => setCapacityDraft({ ...capacity, numbering: e.target.value as BoxNumberingMethod })}
-              >
-                {(Object.keys(BOX_NUMBERING_METHODS) as BoxNumberingMethod[]).map((method) => (
-                  <option key={method} value={method}>
-                    {BOX_NUMBERING_METHODS[method]}
-                  </option>
-                ))}
-              </select>
-              <span className="mt-1 block text-xs text-ink/50">
-                Sıralı: 1'den başlayarak sırayla; rastgele: boş kutulardan rastgele seçilir.
-              </span>
-            </label>
-            <div className="rounded-md border border-line bg-black p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="field-label !mb-0">Boşta kutu seçimine izin ver</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={capacity.freeSelection}
-                  onClick={() => setCapacityDraft({ ...capacity, freeSelection: !capacity.freeSelection })}
-                  className={`rounded-md border px-2 py-1 text-xs font-extrabold ${
-                    capacity.freeSelection ? "border-gold bg-gold/10 text-gold" : "border-line text-ink/60"
-                  }`}
-                >
-                  {capacity.freeSelection ? "Açık" : "Kapalı"}
-                </button>
-              </div>
-              <span className="mt-1 block text-xs text-ink/50">
-                Açıkken oyuncular otomatik hakları dışında kalan boş kareleri seçim süresince manuel veya rastgele alabilir.
-              </span>
-            </div>
           </div>
           {capacityPreview.length > 0 && (
             <div className="mt-4 rounded-md border border-line bg-black p-3">
@@ -954,9 +873,6 @@ export default function SettingsPage() {
                   <div key={item.participants} className="rounded-md border border-line bg-panel px-2.5 py-2">
                     <div className="text-[10px] font-bold uppercase text-ink/50">{formatNumber(item.participants)} katılımcı</div>
                     <div className="text-base font-black text-gold tabular-nums">{formatNumber(item.capacity)} kare</div>
-                    {item.quota !== null && (
-                      <div className="text-[11px] font-semibold text-ink/60">Otomatik: kişi başı {item.quota} kutu</div>
-                    )}
                   </div>
                 ))}
               </div>
@@ -964,10 +880,8 @@ export default function SettingsPage() {
           )}
           <p className="mt-2 text-xs text-ink/55">
             Satılmış kareler ve sahipleri kapasite büyürken değişmez; aynı kare ikinci kez satılamaz. Ek katılım süresi bitince
-            her katılımcıya katılım sırasına göre eşit otomatik kutu hakkı tanımlanır (örnek: 10 katılımcı × 5 = 50 otomatik kutu,
-            kişi başı 5). Bakiye yetersizse oyuncu alabildiği kadar otomatik kutu alır. Otomatik haklar dışında kalan boş kareler
-            seçim süresince boşta kutu seçimi açıksa manuel veya rastgele alınabilir. Değişiklikler yalnızca yeni ellerde geçerli
-            olur; devam eden elde kapasite, dağıtım ve satın alma sınırı korunur.
+            seçim süresi başlar; tüm boş kareler oyuncuların manuel tıklamasına veya rastgele seçimine açıktır. Değişiklikler yalnızca
+            yeni ellerde geçerli olur; devam eden elde kapasite ve satın alma sınırı korunur.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button type="submit" className="btn btn-gold" disabled={!capacityDirty || capacitySaving}>
@@ -981,8 +895,7 @@ export default function SettingsPage() {
             )}
             <span className="ml-auto text-[11px] text-ink/45">
               Kayıtlı: katılımcı başına {formatNumber(data.boxesPerParticipant)} kare · oyuncu başına en fazla{" "}
-              {formatNumber(data.maxBoxesPerPlayer)} kare · toplam otomatik {formatNumber(data.totalAutoBoxes)} kutu ·{" "}
-              {BOX_NUMBERING_METHODS[data.boxNumberingMethod]} · boşta seçim {data.allowFreeBoxSelection ? "açık" : "kapalı"}
+              {formatNumber(data.maxBoxesPerPlayer)} kare · tüm kareler oyuncuların manuel/rastgele seçimine açık
             </span>
           </div>
         </form>
@@ -1184,7 +1097,8 @@ export default function SettingsPage() {
             )}
           </div>
           <p className="mt-2 text-xs text-ink/55">
-            Küsuratlar (kalan krediler) ödül havuzuna eklenir; tam isabette oyuncu + kasa + havuz, tesellide kasa + talihliler +
+            Küsuratlar (kalan krediler) ödül havuzu oranı %0 ise kasaya eklenir, oran sıfırdan büyükse ödül havuzuna eklenir;
+            tam isabette oyuncu + kasa + havuz, tesellide kasa + talihliler +
             havuz toplamı her zaman dağıtım tabanına eşittir. Çekiliş, tanımlı tüm kareler (seçilmiş veya seçilmemiş) arasından
             eşit olasılıkla sunucu tarafında güvenli rastgelelikle tek bir kare olarak belirlenir. Her el kendi oran ve yöntem
             fotoğrafını saklar; devam eden elde ayarlar değişmez, yeni ayarlar sonraki ellerde geçerli olur.
@@ -1382,7 +1296,7 @@ export default function SettingsPage() {
                 "Ödül (teselli)",
                 `kasa %${data.noWinnerHousePercentage} · 1. %${data.lucky1Percentage} · 2. %${data.lucky2Percentage} · 3. %${data.lucky3Percentage} · havuz %${data.noWinnerCarryPercentage}`,
               ],
-              ["Otomatik kutu", `toplam ${formatNumber(data.totalAutoBoxes)} · ${BOX_NUMBERING_METHODS[data.boxNumberingMethod]}`],
+              ["Kare seçimi", "Oyuncular manuel tıklama veya rastgele seçimle alır"],
               ["Ek katılım süresi", `${Math.round(data.extraJoinMs / 1000)} sn`],
               ["Ödül havuzu", `${formatNumber(data.prizePool)} kredi`],
               ["El süresi", `${Math.round((data.selectionMs + data.waitMs + data.resultMs) / 1000)} sn`],
@@ -1400,7 +1314,7 @@ export default function SettingsPage() {
           <p className="mt-3 text-xs text-ink/60">
             Varsayılanlar: katılımcı başına 25 kare (minimum katılımcıya ulaşıldıktan sonra katılımcı sayısıyla dinamik büyür), kare{" "}
             {CELL_PRICE} kredi, tam isabet dağıtımı %70 / %20 / %10, teselli dağıtımı kasa %30 / 1. %30 / 2. %18 / 3. %12 / havuz
-            %10, 30 sn ek katılım süresi, 50 otomatik kutu. Tüm oran ve yöntemler yukarıdaki formlardan değiştirilebilir.
+            %10, 30 sn ek katılım süresi. Kareler otomatik dağıtılmaz; oyuncular karelerini kendileri seçer. Tüm oran ve yöntemler yukarıdaki formlardan değiştirilebilir.
             Krediler eğlence amaçlıdır; para çekme talepleri yönetici onayından sonra banka hesabına aktarılır.
           </p>
         </section>

@@ -20,7 +20,7 @@ type Executor = typeof db | Tx;
 export type Round = typeof rounds.$inferSelect;
 
 const ENGINE_LOCK_KEY = 20_250_125;
-/** Per-round advisory lock namespace shared with the buy_boxes / distribute_auto_boxes RPCs. */
+/** Per-round advisory lock namespace shared with the buy_boxes RPC. */
 const ROUND_LOCK_NS = 982_451_653;
 
 /** node-postgres returns a QueryResult while some drivers return the rows array directly. */
@@ -148,6 +148,8 @@ async function hasWork(round: Round | null, config: EngineConfig, now: Date) {
     if (now < round.selectionEndsAt) return false;
     // A raised minimum mid-round still cancels an under-subscribed round at the deadline.
     if (participants < round.minParticipants) return true;
+    // No boxes selected: close the round without a draw as soon as selection ends.
+    if ((round.soldCount ?? 0) <= 0) return true;
     return now >= round.drawAt;
   }
   if (round.status === "cancelled") return running;
@@ -238,26 +240,8 @@ export async function syncRounds() {
               if (fresh) active = fresh;
             }
           } else if (time >= active.extraJoinEndsAt) {
-            if (!active.boxesDistributedAt) {
-              const rpcRaw: unknown = await tx.execute(sql`select public.distribute_auto_boxes(${active.id}) as result`);
-              const outcome = resultRows<{
-                result?: { ok?: boolean; boxes?: number; quota?: number; users?: number; participants?: number; method?: string };
-              }>(rpcRaw)[0]?.result;
-              if (outcome?.ok) {
-                await logEvent(
-                  {
-                    actorRole: "system",
-                    category: "game",
-                    action: "auto_boxes_distributed",
-                    description: `El #${active.id}: ${outcome.participants ?? 0} katılımcıya ${outcome.quota ?? 0}'er otomatik kutu hakkı tanımlandı; ${outcome.users ?? 0} oyuncuya toplam ${outcome.boxes ?? 0} kare dağıtıldı (${outcome.method === "random" ? "rastgele" : "sıralı"} numaralandırma).`,
-                    meta: { roundId: active.id, ...outcome },
-                  },
-                  tx,
-                );
-              }
-              const [fresh] = await tx.select().from(rounds).where(eq(rounds.id, active.id));
-              if (fresh) active = fresh;
-            }
+            // Selection belongs to the players: no automatic box assignment or charge.
+            // Extra joining ends and the free selection window opens directly.
             const opened = await openPurchase(tx, active, liveConfig, time);
             if (opened) {
               active = opened;
@@ -267,12 +251,23 @@ export async function syncRounds() {
               if (fresh) active = fresh;
             }
           }
-        } else if (time >= active.drawAt) {
-          const drawn = await drawRound(tx, active, time);
-          if (drawn) {
-            if (drawn.poolAfter != null) liveConfig.prizePool = drawn.poolAfter;
-            active = { ...active, status: "drawn", drawnAt: time };
+        } else if (time >= active.selectionEndsAt) {
+          const [salesRow] = await tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(tickets)
+            .where(eq(tickets.roundId, active.id));
+          if ((salesRow?.count ?? 0) === 0) {
+            // Nobody selected a box: no draw, no payout, no pool change; move straight to a new round.
+            await cancelRound(tx, active, participants, time, "no_sales");
+            active = { ...active, status: "cancelled", cancelledAt: time };
             changed = true;
+          } else if (time >= active.drawAt) {
+            const drawn = await drawRound(tx, active, time);
+            if (drawn) {
+              if (drawn.poolAfter != null) liveConfig.prizePool = drawn.poolAfter;
+              active = { ...active, status: "drawn", drawnAt: time };
+              changed = true;
+            }
           }
         }
       } else if (active.purchaseOpenedAt && time >= active.selectionEndsAt) {
@@ -330,9 +325,9 @@ export async function syncRounds() {
 }
 
 /**
- * Ends the joining phase: automatic boxes are already distributed and the selection countdown
- * starts in full. The conditional update makes the transition (and its log entry) happen
- * exactly once even when several requests race to reach the minimum.
+ * Ends the joining phase and starts the free selection window in full. Boxes are not assigned
+ * automatically; joined players pick them manually or with "Rastgele al". The conditional update
+ * makes the transition (and its log entry) happen exactly once even when several requests race.
  */
 async function openPurchase(tx: Tx, round: Round, config: EngineConfig, at: Date) {
   const selectionEndsAt = new Date(at.getTime() + config.selectionMs);
@@ -350,7 +345,7 @@ async function openPurchase(tx: Tx, round: Round, config: EngineConfig, at: Date
       actorRole: "system",
       category: "game",
       action: "purchase_opened",
-      description: `El #${opened.id}: katılım kapandı, otomatik kutular dağıtıldı ve kare seçimi açıldı. Seçim süresi ${Math.round(config.selectionMs / 1000)} sn.`,
+      description: `El #${opened.id}: katılım kapandı ve kare seçimi açıldı. Seçim süresi ${Math.round(config.selectionMs / 1000)} sn.`,
       meta: {
         roundId: opened.id,
         minParticipants: opened.minParticipants,
@@ -460,7 +455,13 @@ export async function joinRound(userId: number, roundId: number) {
  * transition is conditional, so a round can only ever be refunded once; the partial unique
  * index on refunds is a second guard.
  */
-async function cancelRound(tx: Tx, round: Round, participants: number, at: Date) {
+async function cancelRound(
+  tx: Tx,
+  round: Round,
+  participants: number,
+  at: Date,
+  reason: "under_subscribed" | "no_sales" = "under_subscribed",
+) {
   const [closed] = await tx
     .update(rounds)
     .set({ status: "cancelled", cancelledAt: at })
@@ -514,10 +515,12 @@ async function cancelRound(tx: Tx, round: Round, participants: number, at: Date)
       category: "game",
       action: "round_cancelled",
       description:
-        refunds.length > 0
-          ? `El #${round.id} iptal edildi: ${participants}/${round.minParticipants} katılımcı. ${refunds.length} üyeye toplam ${refundedCredits} kredi iade edildi.`
-          : `El #${round.id} iptal edildi: ${participants}/${round.minParticipants} katılımcı. Satın alınan kare olmadığı için iade yapılmadı.`,
-      meta: { roundId: round.id, participants, minParticipants: round.minParticipants, refundedCredits },
+        reason === "no_sales"
+          ? `El #${round.id}: seçilen kare olmadığı için çekiliş yapılmadı; tur iptal edildi ve yeni el başlatıldı. Ödül havuzu değişmedi.`
+          : refunds.length > 0
+            ? `El #${round.id} iptal edildi: ${participants}/${round.minParticipants} katılımcı. ${refunds.length} üyeye toplam ${refundedCredits} kredi iade edildi.`
+            : `El #${round.id} iptal edildi: ${participants}/${round.minParticipants} katılımcı. Satın alınan kare olmadığı için iade yapılmadı.`,
+      meta: { roundId: round.id, participants, minParticipants: round.minParticipants, refundedCredits, reason },
     },
     tx,
   );
@@ -592,10 +595,11 @@ async function drawRound(tx: Tx, round: Round, at: Date) {
     poolBefore = round.poolBefore ?? 0;
     base = sales + poolBefore;
     if (fullHit) {
-      winnerPayout = Math.floor((base * ratios.winnerPercentage) / 100);
-      houseAmount = Math.floor((base * ratios.housePercentage) / 100);
-      carryAmount = Math.max(0, base - winnerPayout - houseAmount);
-      poolAfter = carryAmount;
+      const split = computeDistribution(sales, poolBefore, true, ratios);
+      winnerPayout = split.winnerPayout;
+      houseAmount = split.houseAmount;
+      carryAmount = split.carryAmount;
+      poolAfter = split.poolAfter;
       outcome = "winner";
       const shareMethod = round.winnerShareMethod ?? "equal";
       if (shareMethod === "first") {
@@ -682,7 +686,14 @@ async function drawRound(tx: Tx, round: Round, at: Date) {
       }
       payouts.push(...luckyLines);
       const luckyTotal = luckyLines.reduce((sum, line) => sum + line.amount, 0);
-      carryAmount = Math.max(0, base - houseAmount - luckyTotal);
+      const unclaimed = Math.max(0, base - houseAmount - luckyTotal);
+      if (consolation.carryPercentage > 0) {
+        carryAmount = unclaimed;
+      } else {
+        // Pool share is 0: rounding and unclaimed lucky shares stay in the house instead.
+        carryAmount = 0;
+        houseAmount += unclaimed;
+      }
       poolAfter = carryAmount;
       outcome = luckyLines.length > 0 ? "consolation" : "no_winner";
     } else {
