@@ -265,9 +265,13 @@ begin
     return jsonb_build_object('ok', false, 'status', 409, 'message', 'Kare seçebilmek için önce ''Oyuna Katıl'' butonuna basın.');
   end if;
 
-  -- Dinamik kapasite: per * max(base, katilimci); asla kuculmez.
-  if v_round.base_participant_count is not null and v_round.boxes_per_participant is not null then
-    v_capacity := v_round.boxes_per_participant * greatest(v_round.base_participant_count, v_participants);
+  -- Dinamik kapasite: minimum katilimciya ulasildiysa katilimci * katilimci basina kare; asla kuculmez.
+  if v_round.boxes_per_participant is not null then
+    v_capacity := case
+      when v_participants >= coalesce(v_round.min_participants, 0)
+        then v_round.boxes_per_participant * v_participants
+      else 0
+    end;
   else
     v_capacity := coalesce(v_round.capacity, 1250);
   end if;
@@ -468,7 +472,11 @@ begin
   v_method := coalesce(v_round.box_numbering_method, 'sequential');
   v_sequential := v_method <> 'random';
 
-  v_capacity := v_per * greatest(v_base, v_participants);
+  v_capacity := case
+    when v_participants >= coalesce(v_round.min_participants, 0)
+      then v_per * v_participants
+    else 0
+  end;
   v_capacity := greatest(v_capacity, coalesce(v_round.capacity, 0));
 
   if v_participants > 0 then
