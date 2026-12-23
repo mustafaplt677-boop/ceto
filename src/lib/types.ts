@@ -18,6 +18,15 @@ export type SessionUser = {
   balance: number;
 };
 
+export type RoundOutcome = "winner" | "consolation" | "no_winner";
+export type RoundPayoutPlace = "full" | "lucky1" | "lucky2" | "lucky3";
+export type RoundPayout = {
+  place: RoundPayoutPlace;
+  username: string;
+  cell: number;
+  amount: number;
+};
+
 export type RoundView = {
   id: number;
   status: RoundStatus;
@@ -33,7 +42,12 @@ export type RoundView = {
   maxBoxesPerPlayer: number | null;
   soldCount: number;
   winningCell: number | null;
+  /** Full-hit winner only; null for consolation and no-winner rounds. */
   winner: string | null;
+  /** Drawn-round result class; null while the round is open. */
+  outcome: RoundOutcome | null;
+  /** Full-hit shares or lucky1..3 consolation lines, in display order. */
+  payouts: RoundPayout[];
   participants: number;
   minParticipants: number;
   /** True once the participant threshold is met and square purchases are allowed. */
@@ -364,6 +378,8 @@ export type WinnerRow = {
   username: string;
   winningCell: number;
   prize: number;
+  /** Payout place when the row comes from a round_distributions payout line. */
+  place: RoundPayoutPlace | null;
   drawnAt: string;
 };
 
@@ -388,8 +404,14 @@ export type CashMovementRow = {
   carryPercentage: number | null;
   noWinnerHousePercentage: number | null;
   noWinnerCarryPercentage: number | null;
+  lucky1Percentage: number | null;
+  lucky2Percentage: number | null;
+  lucky3Percentage: number | null;
   winningCell: number | null;
   winner: string | null;
+  outcome: RoundOutcome | null;
+  /** Full-hit shares or lucky1..3 consolation lines for this round. */
+  payouts: RoundPayout[];
   endedAt: string;
 };
 

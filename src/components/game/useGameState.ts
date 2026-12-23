@@ -4,9 +4,17 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { useSession } from "@/components/providers";
 import { useRealtime } from "@/components/useRealtime";
 import { api } from "@/lib/client";
-import type { GameStateResponse } from "@/lib/types";
+import type { GameStateResponse, RoundOutcome, RoundPayout } from "@/lib/types";
 
-export type Celebration = { roundId: number; cell: number; winner: string | null; prize: number; capacity: number };
+export type Celebration = {
+  roundId: number;
+  cell: number;
+  outcome: RoundOutcome | null;
+  winner: string | null;
+  prize: number;
+  capacity: number;
+  payouts: RoundPayout[];
+};
 
 type Snapshot = Pick<
   GameStateResponse,
@@ -100,7 +108,15 @@ export function useGameState(onDrawn: (result: Celebration, remainingMs: number)
         if (round?.status === "drawn" && round.winningCell && celebrated.current !== round.id) {
           celebrated.current = round.id;
           onDrawnRef.current(
-            { roundId: round.id, cell: round.winningCell, winner: round.winner, prize: round.prize, capacity: round.capacity },
+            {
+              roundId: round.id,
+              cell: round.winningCell,
+              outcome: round.outcome,
+              winner: round.winner,
+              prize: round.prize,
+              capacity: round.capacity,
+              payouts: round.payouts,
+            },
             round.endsAt - data.now,
           );
         }

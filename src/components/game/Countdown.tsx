@@ -63,12 +63,15 @@ export function Countdown({ round, running, serverNow, compact = false }: Props)
         hint = "Satış kapandı, çekiliş bekleniyor.";
         color = "text-ink";
       } else {
+        const outcome = active.outcome ?? (active.winner ? "winner" : "no_winner");
         hint =
           active.status !== "drawn"
             ? "Çekiliş yapılıyor…"
-            : active.winner
-              ? `Çıkan kare ${active.winningCell} · Kazanan: ${active.winner}`
-              : `Çıkan kare ${active.winningCell} · Kazanan yok`;
+            : outcome === "winner" && active.winner
+              ? `Çıkan kare ${active.winningCell} · Tam isabet: ${active.winner}`
+              : outcome === "consolation"
+                ? `Çıkan kare ${active.winningCell} · Tam isabet çıkmadı · Teselli dağıtıldı`
+                : `Çıkan kare ${active.winningCell} · Tam isabet çıkmadı`;
         color = "text-alert";
       }
     }

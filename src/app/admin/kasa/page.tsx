@@ -6,6 +6,7 @@ import { PageHeader, useApi } from "@/components/admin/common";
 import { Badge, EmptyState, ErrorNote, Pagination, TableSkeleton } from "@/components/ui";
 import { useRealtime } from "@/components/useRealtime";
 import { formatDateTime, formatNumber, formatSigned } from "@/lib/format";
+import { consolationPayouts, PAYOUT_PLACE_LABELS } from "@/lib/payouts";
 import type { CashData, CashMovementRow } from "@/lib/types";
 
 function SummaryCard({
@@ -33,7 +34,32 @@ function SummaryCard({
 
 function ResultBadge({ row }: { row: CashMovementRow }) {
   if (row.status === "cancelled") return <Badge tone="alert">İptal · iade edildi</Badge>;
-  if (row.winner) {
+  if (row.outcome === "consolation") {
+    const lines = consolationPayouts(row.payouts);
+    return (
+      <span className="flex flex-col items-start gap-0.5">
+        <Badge tone="gold">Tam isabet yok · Teselli ödendi{row.winningCell ? ` · Kare ${row.winningCell}` : ""}</Badge>
+        <span className="text-[11px] font-bold text-ink/60">Çekilen kare {row.winningCell} · En yakın tahminler</span>
+        {lines.map((payout, index) => (
+          <span
+            key={`${payout.place}-${payout.cell}-${payout.username}-${index}`}
+            className="text-[11px] text-ink/75 tabular-nums"
+          >
+            <span className="font-extrabold text-gold">{PAYOUT_PLACE_LABELS[payout.place]}</span> {payout.username} ·
+            Kare {payout.cell} · {formatNumber(payout.amount)} kredi
+          </span>
+        ))}
+        {row.algorithmic && (
+          <span className="text-[11px] text-ink/55 tabular-nums">
+            %{row.lucky1Percentage ?? 0} 1. talihli · %{row.lucky2Percentage ?? 0} 2. talihli · %
+            {row.lucky3Percentage ?? 0} 3. talihli · %{row.noWinnerHousePercentage ?? 0} kasa · %
+            {row.noWinnerCarryPercentage ?? 0} havuz
+          </span>
+        )}
+      </span>
+    );
+  }
+  if (row.outcome === "winner" || row.winner) {
     return (
       <span className="flex flex-col items-start gap-0.5">
         <Badge tone="gold">Ödül ödendi{row.winningCell ? ` · Kare ${row.winningCell}` : ""}</Badge>

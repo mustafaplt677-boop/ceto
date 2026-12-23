@@ -543,7 +543,7 @@ export function GameScreen() {
           key={celebration.result.roundId}
           result={celebration.result}
           duration={celebration.duration}
-          isMe={celebration.result.winner === myName}
+          myName={myName}
           onClose={closeCelebration}
         />
       )}

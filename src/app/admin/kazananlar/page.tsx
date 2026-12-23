@@ -6,6 +6,7 @@ import { PageHeader, useApi, useDebounced } from "@/components/admin/common";
 import { Badge, EmptyState, ErrorNote, Pagination, TableSkeleton } from "@/components/ui";
 import { useRealtime } from "@/components/useRealtime";
 import { formatDateTime, formatNumber } from "@/lib/format";
+import { PAYOUT_PLACE_LABELS } from "@/lib/payouts";
 import type { Paged, WinnerRow } from "@/lib/types";
 
 export default function WinnersPage() {
@@ -27,7 +28,7 @@ export default function WinnersPage() {
     <>
       <PageHeader
         title="Kazananlar"
-        description="Çekiliş sonucu ödül kazanan el kayıtları. Kullanıcı adı veya el numarasıyla arayın, tarih aralığına göre filtreleyin."
+        description="Çekiliş sonucu ödül kazanan oyuncular ve teselli ödemeleri; her ödeme satırı kendi karesi ve tutarıyla listelenir. Kullanıcı adı veya el numarasıyla arayın, tarih aralığına göre filtreleyin."
       />
 
       <div className="panel overflow-hidden">
@@ -101,7 +102,7 @@ export default function WinnersPage() {
             <thead>
               <tr>
                 <th>El No</th>
-                <th>Kazanan</th>
+                <th>Oyuncu / Derece</th>
                 <th>Kare</th>
                 <th className="!text-right">Ödül</th>
                 <th>Tarih</th>
@@ -111,12 +112,19 @@ export default function WinnersPage() {
               {!data ? (
                 <TableSkeleton cols={5} />
               ) : (
-                data.rows.map((row) => (
-                  <tr key={`${row.roundId}-${row.userId}`}>
+                data.rows.map((row, index) => (
+                  <tr key={`${row.roundId}-${row.userId}-${row.place ?? "legacy"}-${row.winningCell}-${index}`}>
                     <td className="font-extrabold text-gold tabular-nums">#{row.roundId}</td>
-                    <td className="font-extrabold text-gold">{row.username}</td>
                     <td>
-                      <Badge tone="alert">{row.winningCell > 0 ? `Kare ${row.winningCell}` : "—"}</Badge>
+                      <div className="font-extrabold text-gold">{row.username}</div>
+                      {row.place && (
+                        <div className="text-[11px] font-bold text-ink/60">{PAYOUT_PLACE_LABELS[row.place]}</div>
+                      )}
+                    </td>
+                    <td>
+                      <Badge tone={row.place && row.place !== "full" ? "gold" : "alert"}>
+                        {row.winningCell > 0 ? `Kare ${row.winningCell}` : "—"}
+                      </Badge>
                     </td>
                     <td className="num font-extrabold text-gold">{formatNumber(row.prize)}</td>
                     <td className="whitespace-nowrap text-ink/75 tabular-nums">{formatDateTime(row.drawnAt, true)}</td>

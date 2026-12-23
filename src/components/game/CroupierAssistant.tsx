@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@/components/ui";
 import { phaseAt } from "@/lib/constants";
 import { formatNumber } from "@/lib/format";
+import { consolationPayouts, consolationSpeech, consolationTotalFor } from "@/lib/payouts";
 import type { LastCancelled, RoundView, SessionUser } from "@/lib/types";
 
 type Tone = "join" | "open" | "rival" | "warn" | "info" | "result" | "win";
@@ -395,17 +396,37 @@ export function CroupierAssistant({
       if (round.status === "drawn" && t.drawnRound !== round.id) {
         t.drawnRound = round.id;
         const cell = round.winningCell ?? 0;
-        if (round.winner) {
+        const outcome = round.outcome ?? (round.winner ? "winner" : "no_winner");
+        if (outcome === "winner" && round.winner) {
           const mine = myName !== null && round.winner === myName;
           enqueue(
             mine ? "KAZANDIN" : "KAZANAN",
             mine ? "win" : "result",
             mine
               ? `Tebrikler ${round.winner}! Çıkan kare ${cell}. ${formatNumber(round.prize)} kredi kazandın!`
-              : `Çekiliş yapıldı! Çıkan kare ${cell}. Kazanan ${round.winner}, ${formatNumber(round.prize)} kredi kazandı! Tebrikler!`,
+              : `Çekiliş yapıldı! Çıkan kare ${cell}. Tam isabet! Kazanan ${round.winner}, ${formatNumber(round.prize)} kredi kazandı! Tebrikler!`,
+          );
+        } else if (outcome === "consolation") {
+          const payouts = round.payouts ?? [];
+          const summary = consolationSpeech(payouts);
+          const mine = consolationTotalFor(payouts, myName);
+          enqueue(
+            mine > 0 ? "TESELLİ KAZANDIN" : "TESELLİ",
+            mine > 0 ? "win" : "result",
+            `Çekiliş yapıldı! Çıkan kare ${cell}. Tam isabet çıkmadı!${
+              consolationPayouts(payouts).length ? ` Teselli ikramiyesi dağılımı: ${summary}.` : ""
+            }${
+              mine > 0
+                ? ` Tebrikler ${myName}, toplam ${formatNumber(mine)} kredi teselli ikramiyesi kazandın!`
+                : ""
+            }`,
           );
         } else {
-          enqueue("SONUÇ", "result", `Çekiliş yapıldı! Çıkan kare ${cell}. Bu elde kazanan yok, şansını bir sonraki elde dene!`);
+          enqueue(
+            "SONUÇ",
+            "result",
+            `Çekiliş yapıldı! Çıkan kare ${cell}. Tam isabet çıkmadı, kazanan yok. Şansını bir sonraki elde dene!`,
+          );
         }
       }
     }
@@ -503,12 +524,21 @@ export function CroupierAssistant({
     }
     if (round.status === "drawn") {
       const cell = round.winningCell ?? 0;
+      const outcome = round.outcome ?? (round.winner ? "winner" : "no_winner");
+      if (outcome === "consolation") {
+        return {
+          tag: "TESELLİ",
+          tone: "info",
+          text: `El #${round.id} sonucu: çıkan kare ${cell}, tam isabet çıkmadı. Teselli ikramiyesi dağılımı: ${consolationSpeech(round.payouts ?? [])}. Yeni el hazırlanıyor…`,
+        };
+      }
       return {
         tag: "SONUÇ",
         tone: "info",
-        text: round.winner
-          ? `El #${round.id} sonucu: çıkan kare ${cell}, kazanan ${round.winner} (${formatNumber(round.prize)} kredi). Yeni el hazırlanıyor…`
-          : `El #${round.id} sonucu: çıkan kare ${cell}, kazanan yok. Yeni el hazırlanıyor…`,
+        text:
+          outcome === "winner" && round.winner
+            ? `El #${round.id} sonucu: çıkan kare ${cell}, kazanan ${round.winner} (${formatNumber(round.prize)} kredi). Yeni el hazırlanıyor…`
+            : `El #${round.id} sonucu: çıkan kare ${cell}, tam isabet çıkmadı, kazanan yok. Yeni el hazırlanıyor…`,
       };
     }
     const phase = phaseAt(now, round);
