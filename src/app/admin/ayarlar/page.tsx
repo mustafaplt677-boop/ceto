@@ -35,7 +35,6 @@ type GameDraft = {
 };
 
 type CapacityDraft = {
-  base: string;
   per: string;
   max: string;
   totalAuto: string;
@@ -150,7 +149,6 @@ export default function SettingsPage() {
     Number(game.extraJoinSec) * 1000 !== data.extraJoinMs;
 
   const capacity: CapacityDraft = capacityDraft ?? {
-    base: String(data.baseParticipantCount),
     per: String(data.boxesPerParticipant),
     max: String(data.maxBoxesPerPlayer),
     totalAuto: String(data.totalAutoBoxes),
@@ -158,20 +156,15 @@ export default function SettingsPage() {
     freeSelection: data.allowFreeBoxSelection,
   };
   const capacityDirty =
-    Number(capacity.base) !== data.baseParticipantCount ||
     Number(capacity.per) !== data.boxesPerParticipant ||
     Number(capacity.max) !== data.maxBoxesPerPlayer ||
     Number(capacity.totalAuto) !== data.totalAutoBoxes ||
     capacity.numbering !== data.boxNumberingMethod ||
     capacity.freeSelection !== data.allowFreeBoxSelection;
-  const capacityBase = parseWhole(capacity.base);
   const capacityPer = parseWhole(capacity.per);
   const capacityMax = parseWhole(capacity.max);
   const capacityTotalAuto = parseWhole(capacity.totalAuto);
-  const previewBase =
-    capacityBase !== null && capacityBase >= LIMITS.baseParticipantCount.min && capacityBase <= LIMITS.baseParticipantCount.max
-      ? capacityBase
-      : null;
+  const previewMin = parseWhole(game.minParticipants) ?? data.minParticipants;
   const previewPer =
     capacityPer !== null && capacityPer >= LIMITS.boxesPerParticipant.min && capacityPer <= LIMITS.boxesPerParticipant.max
       ? capacityPer
@@ -184,19 +177,24 @@ export default function SettingsPage() {
       : null;
   const previewMax = capacityMax !== null && capacityMax >= LIMITS.maxBoxesPerPlayer.min ? capacityMax : null;
   const capacityPreview =
-    previewBase !== null && previewPer !== null
-      ? [previewBase, previewBase + 1, previewBase + 10, previewBase * 2].map((participants) => ({
-          participants,
-          capacity: capacityFor(participants, { baseParticipantCount: previewBase, boxesPerParticipant: previewPer }),
-          quota:
-            previewTotalAuto !== null
-              ? autoQuota(participants, {
-                  boxesPerParticipant: previewPer,
-                  totalAutoBoxes: previewTotalAuto,
-                  maxBoxesPerPlayer: previewMax,
-                })
-              : null,
-        }))
+    previewPer !== null
+      ? [...new Set([Math.max(1, previewMin - 1), previewMin, previewMin + 1, previewMin * 2])]
+          .sort((a, b) => a - b)
+          .map((participants) => ({
+            participants,
+            capacity: capacityFor(participants, {
+              boxesPerParticipant: previewPer,
+              minParticipants: previewMin,
+            }),
+            quota:
+              previewTotalAuto !== null && participants >= previewMin
+                ? autoQuota(participants, {
+                    boxesPerParticipant: previewPer,
+                    totalAutoBoxes: previewTotalAuto,
+                    maxBoxesPerPlayer: previewMax,
+                  })
+                : null,
+          }))
       : [];
 
   const distribution: DistributionDraft = distributionDraft ?? {
@@ -437,12 +435,11 @@ export default function SettingsPage() {
   async function saveCapacity(event: FormEvent) {
     event.preventDefault();
     if (!data || !capacityDirty) return;
-    if (capacityBase === null || capacityPer === null || capacityMax === null || capacityTotalAuto === null) {
+    if (capacityPer === null || capacityMax === null || capacityTotalAuto === null) {
       toast.error("Kapasite ve kutu alanları tam sayı olmalı.");
       return;
     }
     const checks: [string, number, { min: number; max: number }][] = [
-      ["Başlangıç katılımcı sayısı", capacityBase, LIMITS.baseParticipantCount],
       ["Katılımcı başına kare", capacityPer, LIMITS.boxesPerParticipant],
       ["Oyuncu başına en fazla kare", capacityMax, LIMITS.maxBoxesPerPlayer],
       ["Toplam otomatik kutu sayısı", capacityTotalAuto, LIMITS.totalAutoBoxes],
@@ -454,7 +451,6 @@ export default function SettingsPage() {
       }
     }
     const body: Record<string, number | string | boolean> = {};
-    if (capacityBase !== data.baseParticipantCount) body.baseParticipantCount = capacityBase;
     if (capacityPer !== data.boxesPerParticipant) body.boxesPerParticipant = capacityPer;
     if (capacityMax !== data.maxBoxesPerPlayer) body.maxBoxesPerPlayer = capacityMax;
     if (capacityTotalAuto !== data.totalAutoBoxes) body.totalAutoBoxes = capacityTotalAuto;
@@ -867,26 +863,13 @@ export default function SettingsPage() {
             {capacityDirty && <Badge tone="gold">Kaydedilmemiş değişiklik</Badge>}
           </div>
           <p className="mt-1 text-sm text-ink/65">
-            Tablo kapasitesi katılımcı sayısına göre otomatik büyür:{" "}
-            <strong className="text-ink/85">
-              kapasite = başlangıç × katılımcı başına + max(0, katılımcı − başlangıç) × katılımcı başına
-            </strong>
-            . Başlangıç kapasitesi: {formatNumber(data.baseParticipantCount)} katılımcı × {formatNumber(data.boxesPerParticipant)}{" "}
-            kare = {formatNumber(data.baseParticipantCount * data.boxesPerParticipant)} kare.
+            Minimum katılımcı sayısına ulaşılana kadar kutu oluşturulmaz. Katılım açıldıktan sonra tablo kapasitesi her yeni
+            katılımcıyla birlikte <strong className="text-ink/85">katılımcı başına kare</strong> kadar büyür:{" "}
+            <strong className="text-ink/85">kapasite = katılımcı sayısı × katılımcı başına kare</strong>. Örneğin{" "}
+            {formatNumber(data.minParticipants)} katılımcı × {formatNumber(data.boxesPerParticipant)} kare ={" "}
+            {formatNumber(data.minParticipants * data.boxesPerParticipant)} kare.
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <label className="block">
-              <span className="field-label">Başlangıç katılımcı sayısı</span>
-              <input
-                className="field"
-                type="number"
-                min={LIMITS.baseParticipantCount.min}
-                max={LIMITS.baseParticipantCount.max}
-                value={capacity.base}
-                onChange={(e) => setCapacityDraft({ ...capacity, base: e.target.value })}
-              />
-              <span className="mt-1 block text-xs text-ink/50">Bu katılımcı sayısına kadar tablo başlangıç kapasitesindedir.</span>
-            </label>
             <label className="block">
               <span className="field-label">Katılımcı başına kare</span>
               <input
@@ -997,9 +980,9 @@ export default function SettingsPage() {
               </button>
             )}
             <span className="ml-auto text-[11px] text-ink/45">
-              Kayıtlı: {formatNumber(data.baseParticipantCount)} katılımcı × {formatNumber(data.boxesPerParticipant)} kare ·
-              oyuncu başına en fazla {formatNumber(data.maxBoxesPerPlayer)} kare · toplam otomatik {formatNumber(data.totalAutoBoxes)}{" "}
-              kutu · {BOX_NUMBERING_METHODS[data.boxNumberingMethod]} · boşta seçim {data.allowFreeBoxSelection ? "açık" : "kapalı"}
+              Kayıtlı: katılımcı başına {formatNumber(data.boxesPerParticipant)} kare · oyuncu başına en fazla{" "}
+              {formatNumber(data.maxBoxesPerPlayer)} kare · toplam otomatik {formatNumber(data.totalAutoBoxes)} kutu ·{" "}
+              {BOX_NUMBERING_METHODS[data.boxNumberingMethod]} · boşta seçim {data.allowFreeBoxSelection ? "açık" : "kapalı"}
             </span>
           </div>
         </form>
@@ -1388,8 +1371,8 @@ export default function SettingsPage() {
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             {[
               [
-                "Başlangıç kapasitesi",
-                `${formatNumber(data.baseParticipantCount)} × ${formatNumber(data.boxesPerParticipant)} = ${formatNumber(data.baseParticipantCount * data.boxesPerParticipant)} kare`,
+                "Kutu kapasitesi",
+                `${formatNumber(data.minParticipants)} katılımcıdan itibaren katılımcı × ${formatNumber(data.boxesPerParticipant)} kare`,
               ],
               ["Katılımcı başına", `${formatNumber(data.boxesPerParticipant)} kare`],
               ["Oyuncu başına max", `${formatNumber(data.maxBoxesPerPlayer)} kare`],
@@ -1415,10 +1398,10 @@ export default function SettingsPage() {
             ))}
           </dl>
           <p className="mt-3 text-xs text-ink/60">
-            Varsayılanlar: 50 katılımcı × 25 kare, kare {CELL_PRICE} kredi, tam isabet dağıtımı %70 / %20 / %10, teselli dağıtımı
-            kasa %30 / 1. %30 / 2. %18 / 3. %12 / havuz %10, 30 sn ek katılım süresi, 50 otomatik kutu. Tüm oran ve yöntemler
-            yukarıdaki formlardan değiştirilebilir. Krediler eğlence amaçlıdır; para çekme talepleri yönetici onayından sonra
-            banka hesabına aktarılır.
+            Varsayılanlar: katılımcı başına 25 kare (minimum katılımcıya ulaşıldıktan sonra katılımcı sayısıyla dinamik büyür), kare{" "}
+            {CELL_PRICE} kredi, tam isabet dağıtımı %70 / %20 / %10, teselli dağıtımı kasa %30 / 1. %30 / 2. %18 / 3. %12 / havuz
+            %10, 30 sn ek katılım süresi, 50 otomatik kutu. Tüm oran ve yöntemler yukarıdaki formlardan değiştirilebilir.
+            Krediler eğlence amaçlıdır; para çekme talepleri yönetici onayından sonra banka hesabına aktarılır.
           </p>
         </section>
       </div>

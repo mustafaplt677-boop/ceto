@@ -7,7 +7,6 @@ import { FOCUS_LOGIN_EVENT } from "@/components/TopBar";
 import { EmptyState, ErrorNote, Loading, Spinner } from "@/components/ui";
 import { api } from "@/lib/client";
 import {
-  CELL_COUNT,
   CELL_PRICE,
   DEFAULT_MIN_PARTICIPANTS,
   phaseAt,
@@ -92,7 +91,7 @@ export function GameScreen() {
   const running = snapshot?.running ?? true;
   const price = round?.price ?? CELL_PRICE;
   const prize = round?.prize ?? 0;
-  const capacity = round?.capacity ?? CELL_COUNT;
+  const capacity = round?.capacity ?? 0;
   const now = useServerClock(serverNow);
   const maintenance = snapshot?.maintenance ?? { active: false, message: "" };
   const assistant = snapshot?.assistant ?? { voice: true, hidden: false };
@@ -381,7 +380,7 @@ export function GameScreen() {
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 md:mt-4 md:gap-3">
               {randomControls(false)}
-              <button type="button" className="btn btn-outline !h-10 w-full sm:w-auto" onClick={() => setFullView(true)} disabled={!snapshot}>
+              <button type="button" className="btn btn-outline !h-10 w-full sm:w-auto" onClick={() => setFullView(true)} disabled={!snapshot || capacity <= 0}>
                 <Grid3x3 size={16} /> Tüm tabloyu göster
               </button>
             </div>
@@ -504,6 +503,11 @@ export function GameScreen() {
               <Loading label="Oyun tablosu yükleniyor…" />
             ) : !round ? (
               <EmptyState title="Henüz el açılmadı" text="Turlar başlatıldığında oyun tablosu burada görünecek." />
+            ) : capacity <= 0 ? (
+              <EmptyState
+                title="Kutular henüz oluşturulmadı"
+                text={`Minimum ${formatNumber(minParticipants)} katılımcıya ulaşılınca kutular katılımcı sayısına göre oluşturulacak.`}
+              />
             ) : (
               <Board mode="zoom" {...boardProps} />
             )}
@@ -521,7 +525,7 @@ export function GameScreen() {
         </aside>
       </div>
 
-      {fullView && (
+      {fullView && capacity > 0 && (
         <div role="dialog" aria-label="Tüm tablo" className="fixed inset-0 z-[55] flex flex-col gap-2 bg-black p-2 md:p-3">
           <div className="flex flex-wrap items-center gap-2 md:gap-4">
             <span className="font-display font-bold text-gold">

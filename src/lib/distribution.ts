@@ -1,5 +1,5 @@
 export type CapacityConfig = {
-  baseParticipantCount: number;
+  minParticipants?: number;
   boxesPerParticipant: number;
 };
 
@@ -19,19 +19,18 @@ export type DistributionBreakdown = {
   poolAfter: number;
 };
 
-/** Initial table capacity: base participants × boxes per participant. */
-export function initialCapacity(config: CapacityConfig): number {
-  const base = Math.max(1, Math.floor(config.baseParticipantCount));
-  const per = Math.max(1, Math.floor(config.boxesPerParticipant));
-  return base * per;
+/** No boxes exist before the minimum participant count is reached. */
+export function initialCapacity(): number {
+  return 0;
 }
 
-/** initial + max(0, participants − base) × per, i.e. per × max(base, participants). */
+/** 0 below the minimum; then boxesPerParticipant × participants (grows with every join). */
 export function capacityFor(participants: number, config: CapacityConfig): number {
-  const base = Math.max(1, Math.floor(config.baseParticipantCount));
-  const per = Math.max(1, Math.floor(config.boxesPerParticipant));
+  const per = Math.max(0, Math.floor(config.boxesPerParticipant));
   const count = Math.max(0, Math.floor(participants));
-  return per * Math.max(base, count);
+  const min = Math.max(0, Math.floor(config.minParticipants ?? 0));
+  if (count < min) return 0;
+  return per * count;
 }
 
 /** Potential winner payout if the round were drawn now (display only). */

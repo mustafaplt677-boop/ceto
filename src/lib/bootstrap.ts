@@ -4,14 +4,14 @@ import { infoRules, paymentMethods, settings, users } from "@/db/schema";
 import { hashPassword } from "./password";
 
 const DEFAULT_INFO_RULES = [
-  "Oyun tablosu 25 × 50 olmak üzere toplam 1.250 kareden oluşur.",
-  "Her karenin fiyatı sistem tarafından belirlenir.",
-  "Oyuna katılabilmek için en az 5 farklı katılımcının kare seçmesi gerekir.",
-  "Belirlenen süre içerisinde 5 katılımcıya ulaşılmazsa oyun başlamaz.",
-  "Oyun başlamadan önce satın alınan karelerin kredileri iade edilir.",
+  "Kutular katılımcı sayısına göre oluşturulur; her yeni katılımcı tabloya katılımcı başına kare ekler.",
+  "Oyuna katılmak ücretsizdir; oyuncular 'Oyuna Katıl' butonuyla tura katılır.",
+  "Minimum katılımcı sayısına ulaşıldığında ek katılım süresi başlar; bu sürede yeni oyuncular katılabilir.",
+  "Ek katılım süresi bitince otomatik kutular katılımcılara eşit dağıtılır ve kare seçimi açılır.",
+  "Otomatik kutu hakkı dışında kalan boş kutular seçim süresince alınabilir.",
   "Aynı kare birden fazla kullanıcı tarafından satın alınamaz.",
-  "Kazanan sistem tarafından rastgele belirlenir.",
-  "Oyun ve ödül bilgileri sistem kayıtlarında tutulur.",
+  "Kazanan sistem tarafından güvenli rastgele yöntemle belirlenir.",
+  "Kasa ve ödül dağıtımı admin ayarlarındaki oranlara göre yapılır.",
 ];
 
 let pending: Promise<void> | null = null;

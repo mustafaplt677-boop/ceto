@@ -2,7 +2,6 @@ import { randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { infoRules, roundDistributions, roundParticipants, rounds, settings, tickets, transactions, users } from "@/db/schema";
-import { CELL_COUNT } from "./constants";
 import {
   capacityFor,
   computeConsolation,
@@ -76,20 +75,22 @@ export async function hasJoined(roundId: number, userId: number, executor: Execu
 type EngineConfig = Awaited<ReturnType<typeof getSettings>>;
 
 /**
- * Current table capacity of a round. Rounds opened before the dynamic capacity feature
- * (no snapshot) keep the legacy 1,250 squares; new rounds grow with their participant count.
+ * Current table capacity of a round. Legacy rounds without a dynamic snapshot keep their stored
+ * capacity; new rounds stay at 0 until the minimum joins, then grow by boxesPerParticipant per join.
  */
 export function roundCapacityFor(
-  round: Pick<Round, "capacity" | "baseParticipantCount" | "boxesPerParticipant">,
+  round: Pick<Round, "capacity" | "boxesPerParticipant" | "minParticipants">,
   participants: number,
 ) {
-  if (round.baseParticipantCount === null || round.boxesPerParticipant === null) {
-    return round.capacity ?? CELL_COUNT;
-  }
-  return capacityFor(participants, {
-    baseParticipantCount: round.baseParticipantCount,
-    boxesPerParticipant: round.boxesPerParticipant,
-  });
+  const stored = round.capacity ?? 0;
+  if (round.boxesPerParticipant === null) return stored;
+  return Math.max(
+    stored,
+    capacityFor(participants, {
+      boxesPerParticipant: round.boxesPerParticipant,
+      minParticipants: round.minParticipants,
+    }),
+  );
 }
 
 /** Full-hit ratios snapshotted on the round when it was opened, or null for legacy rounds. */
@@ -300,7 +301,7 @@ export async function syncRounds() {
         price: liveConfig.cellPrice,
         prize: projectedPrize(0, poolBefore, liveConfig.winnerPercentage),
         minParticipants: liveConfig.minParticipants,
-        capacity: initialCapacity(liveConfig),
+        capacity: initialCapacity(),
         baseParticipantCount: liveConfig.baseParticipantCount,
         boxesPerParticipant: liveConfig.boxesPerParticipant,
         maxBoxesPerPlayer: liveConfig.maxBoxesPerPlayer,
@@ -394,7 +395,7 @@ export async function joinRound(userId: number, roundId: number) {
 
     let active = round;
     const participants = await countParticipants(roundId, tx);
-    if (active.baseParticipantCount !== null && active.boxesPerParticipant !== null) {
+    if (active.boxesPerParticipant !== null) {
       const capacity = roundCapacityFor(active, participants);
       if (capacity > (active.capacity ?? 0)) {
         await tx
@@ -441,7 +442,7 @@ export async function joinRound(userId: number, roundId: number) {
       roundId,
       joined: true,
       participants,
-      capacity: active.capacity ?? CELL_COUNT,
+      capacity: active.capacity ?? 0,
       purchaseOpen: !!active.purchaseOpenedAt,
       extraJoinEndsAt: active.extraJoinEndsAt ? active.extraJoinEndsAt.getTime() : null,
       balance: user.balance,

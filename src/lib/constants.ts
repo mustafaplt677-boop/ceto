@@ -4,7 +4,7 @@ export const CELL_COUNT = ROWS * COLS;
 export const CELL_PRICE = 2;
 export const DEFAULT_MIN_PARTICIPANTS = 5;
 
-/** Dynamic table capacity defaults: 50 participants × 25 boxes = 1,250 boxes. */
+/** Dynamic table capacity: 0 below the minimum, then boxesPerParticipant × participants. */
 export const DEFAULT_BASE_PARTICIPANTS = 50;
 export const DEFAULT_BOXES_PER_PARTICIPANT = 25;
 export const DEFAULT_MAX_BOXES_PER_PLAYER = 1250;
