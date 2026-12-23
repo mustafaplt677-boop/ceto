@@ -8,6 +8,8 @@
 --  * Eski `base_participant_count` tabanı kapasite hesabinda kullanilmaz; sabit
 --    1250 kare olusmaz. Diger tum kurallar 000007 ile aynidir.
 --  * Idempotent ve veri kaybi olmayan migration.
+--  * NOT: Otomatik kutu dagitimi 000009 ile kaldirilmistir; bu dosyadan sonra
+--    20261223000009_manual_box_selection.sql dosyasini da calistirin.
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
