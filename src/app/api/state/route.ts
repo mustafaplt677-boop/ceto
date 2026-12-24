@@ -120,7 +120,7 @@ export async function GET(request: Request) {
             from public.rounds
            where status = 'drawn'
            order by id desc
-           limit 150
+           limit 200
         ),
         payout_rows as (
           select
@@ -225,7 +225,7 @@ export async function GET(request: Request) {
                order by coalesce(p.drawn_at, p.ends_at) desc, p.round_id desc,
                  case p.place when 'full' then 0 when 'lucky1' then 1 when 'lucky2' then 2 when 'lucky3' then 3 else 4 end,
                  p.cell asc
-               limit 12
+               limit 80
              ) w) as winners,
           (select coalesce(sum(tx.amount), 0)::bigint
              from public.transactions tx
