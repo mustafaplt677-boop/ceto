@@ -117,6 +117,11 @@ export type MemberRow = {
   id: number;
   username: string;
   fullName: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+  tcKimlikNo: string | null;
+  birthDate: string | null;
   phone: string;
   balance: number;
   status: "active" | "suspended";
@@ -475,6 +480,11 @@ export type PlayerPanelData = {
     id: number;
     username: string;
     fullName: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string | null;
+    tcKimlikNo: string | null;
+    birthDate: string | null;
     phone: string;
     role: "member" | "admin";
     status: "active" | "suspended";

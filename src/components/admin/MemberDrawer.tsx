@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { useToast } from "@/components/providers";
 import { ConfirmDialog, Drawer, ErrorNote, Loading } from "@/components/ui";
 import { api } from "@/lib/client";
-import { formatDateTime, formatNumber, formatPhone } from "@/lib/format";
+import { formatBirthDate, formatDateTime, formatNumber, formatPhone } from "@/lib/format";
 import type { MemberDetail } from "@/lib/types";
 import { validatePassword } from "@/lib/validation";
 import { BalanceForm } from "./BalanceForm";
@@ -93,8 +93,12 @@ export function MemberDrawer({
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {[
-              ["İsim soyisim", member.fullName],
+              ["Ad", member.firstName || "—"],
+              ["Soyad", member.lastName || "—"],
+              ["E-posta", member.email || "—"],
               ["Telefon", formatPhone(member.phone)],
+              ["TC Kimlik No", member.tcKimlikNo || "—"],
+              ["Doğum tarihi", formatBirthDate(member.birthDate)],
               ["Kayıt tarihi", formatDateTime(member.createdAt)],
               ["Son giriş", formatDateTime(member.lastLoginAt)],
               ["Aldığı kare", formatNumber(member.tickets)],

@@ -5,19 +5,26 @@ import { useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { api } from "@/lib/client";
 import type { SessionUser } from "@/lib/types";
 import {
-  normalizePhone,
-  validateFullName,
+  normalizeTrMobile,
+  validateBirthDate,
+  validateEmail,
+  validateNamePart,
   validatePassword,
+  validateTcKimlikNo,
   validateUsername,
 } from "@/lib/validation";
 import { useSession, useToast } from "./providers";
 import { Modal, Spinner } from "./ui";
 
-function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+function Field({
+  label,
+  required = true,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; required?: boolean }) {
   return (
     <label className="block">
       <span className="field-label">{label}</span>
-      <input className="field" required {...props} />
+      <input className="field" required={required} {...props} />
     </label>
   );
 }
@@ -31,7 +38,31 @@ function FormError({ message }: { message: string | null }) {
   );
 }
 
-const EMPTY_REGISTER = { username: "", password: "", fullName: "", phone: "" };
+const EMPTY_REGISTER = {
+  firstName: "",
+  lastName: "",
+  username: "",
+  email: "",
+  password: "",
+  phone: "",
+  tcKimlikNo: "",
+  birthDate: "",
+};
+
+function formatPhoneInput(value: string) {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("90") && digits.length > 10) digits = digits.slice(2);
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  digits = digits.slice(0, 10);
+  return [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6, 8), digits.slice(8, 10)]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function formatBirthDateInput(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join(".");
+}
 
 export function RegisterModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -41,26 +72,41 @@ export function RegisterModal({ open, onClose }: { open: boolean; onClose: () =>
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const update = (key: keyof typeof EMPTY_REGISTER, value: string) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setError(null);
+  };
+
   const bind = (key: keyof typeof EMPTY_REGISTER) => ({
     value: form[key],
-    onChange: (e: { target: { value: string } }) => {
-      setForm((f) => ({ ...f, [key]: e.target.value }));
-      setError(null);
-    },
+    onChange: (e: { target: { value: string } }) => update(key, e.target.value),
   });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const problem =
       validateUsername(form.username.trim()) ??
+      validateNamePart(form.firstName.trim(), "Ad") ??
+      validateNamePart(form.lastName.trim(), "Soyad") ??
+      validateEmail(form.email.trim()) ??
       validatePassword(form.password) ??
-      validateFullName(form.fullName) ??
-      (normalizePhone(form.phone) ? null : "Geçerli bir telefon numarası girin.");
+      (normalizeTrMobile(form.phone) ? null : "Geçerli bir cep telefonu numarası girin (+90 5XX XXX XX XX).") ??
+      validateTcKimlikNo(form.tcKimlikNo) ??
+      validateBirthDate(form.birthDate);
     if (problem) return setError(problem);
 
     setBusy(true);
     try {
-      const { user } = await api<{ user: SessionUser }>("/api/auth/register", form);
+      const { user } = await api<{ user: SessionUser }>("/api/auth/register", {
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        username: form.username.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        phone: `+90${form.phone.replace(/\D/g, "")}`,
+        tcKimlikNo: form.tcKimlikNo,
+        birthDate: form.birthDate,
+      });
       setMe(user);
       setForm(EMPTY_REGISTER);
       onClose();
@@ -74,12 +120,53 @@ export function RegisterModal({ open, onClose }: { open: boolean; onClose: () =>
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Üye Ol">
+    <Modal open={open} onClose={onClose} title="Hızlıca Kayıt Olun">
       <form onSubmit={submit} className="space-y-3" noValidate>
-        <Field label="Kullanıcı adı" autoComplete="username" maxLength={20} {...bind("username")} />
-        <Field label="Şifre" type="password" autoComplete="new-password" maxLength={72} placeholder="En az 6 karakter" {...bind("password")} />
-        <Field label="İsim soyisim" autoComplete="name" maxLength={60} {...bind("fullName")} />
-        <Field label="Telefon" type="tel" autoComplete="tel" inputMode="tel" maxLength={20} placeholder="05xx xxx xx xx" {...bind("phone")} />
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Ad" autoComplete="given-name" maxLength={40} required={false} {...bind("firstName")} />
+          <Field label="Soyad" autoComplete="family-name" maxLength={40} required={false} {...bind("lastName")} />
+        </div>
+        <Field label="Kullanıcı Adı *" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={20} {...bind("username")} />
+        <Field label="E-posta *" type="email" autoComplete="email" maxLength={254} placeholder="ornek@eposta.com" {...bind("email")} />
+        <Field label="Şifre *" type="password" autoComplete="new-password" maxLength={72} placeholder="En az 6 karakter" {...bind("password")} />
+        <label className="block">
+          <span className="field-label">Telefon *</span>
+          <div className="flex gap-2">
+            <span className="inline-flex h-9 shrink-0 items-center rounded-md border border-line bg-black px-3 text-sm font-bold text-ink/75">
+              +90
+            </span>
+            <input
+              className="field min-w-0 flex-1"
+              required
+              type="tel"
+              autoComplete="tel-national"
+              inputMode="tel"
+              maxLength={13}
+              placeholder="5XX XXX XX XX"
+              value={form.phone}
+              onChange={(e) => update("phone", formatPhoneInput(e.target.value))}
+            />
+          </div>
+        </label>
+        <Field
+          label="TC Kimlik No (11 haneli)"
+          inputMode="numeric"
+          maxLength={11}
+          placeholder="11 haneli"
+          required={false}
+          value={form.tcKimlikNo}
+          onChange={(e) => update("tcKimlikNo", e.target.value.replace(/\D/g, "").slice(0, 11))}
+        />
+        <Field
+          label="Doğum tarihinizi girin"
+          inputMode="numeric"
+          autoComplete="bday"
+          maxLength={10}
+          placeholder="gg.aa.yyyy"
+          required={false}
+          value={form.birthDate}
+          onChange={(e) => update("birthDate", formatBirthDateInput(e.target.value))}
+        />
         <FormError message={error} />
         <p className="text-xs text-ink/65">
           WoltTombala yalnızca eğlence amaçlıdır. <strong className="text-gold">Krediler paraya çevrilmez.</strong>

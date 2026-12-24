@@ -17,7 +17,12 @@ export async function GET(request: Request) {
     if (q) {
       const pattern = likePattern(q);
       conditions.push(
-        or(ilike(users.username, pattern), ilike(users.fullName, pattern), ilike(users.phone, pattern)),
+        or(
+          ilike(users.username, pattern),
+          ilike(users.fullName, pattern),
+          ilike(users.phone, pattern),
+          ilike(users.email, pattern),
+        ),
       );
     }
     const status = params.get("status");

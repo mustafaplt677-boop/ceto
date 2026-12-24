@@ -8,7 +8,7 @@ import { useRealtime } from "@/components/useRealtime";
 import { Badge, ErrorNote, Loading } from "@/components/ui";
 import { api } from "@/lib/client";
 import { PAYMENT_STATUS_LABELS, type PaymentStatus } from "@/lib/constants";
-import { formatDateTime, formatNumber, formatPhone } from "@/lib/format";
+import { formatBirthDate, formatDateTime, formatNumber, formatPhone } from "@/lib/format";
 import type { PlayerPanelData } from "@/lib/types";
 import { TransactionTable } from "./admin/TransactionTable";
 import { PasswordModal } from "./AuthModals";
@@ -209,6 +209,21 @@ export function PlayerPanel() {
             )}
           </div>
         </div>
+        <dl className="mt-4 grid gap-2 border-t border-line pt-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            ["Ad", profile.firstName || "—"],
+            ["Soyad", profile.lastName || "—"],
+            ["E-posta", profile.email || "—"],
+            ["Telefon", formatPhone(profile.phone)],
+            ["TC Kimlik No", profile.tcKimlikNo || "—"],
+            ["Doğum tarihi", formatBirthDate(profile.birthDate)],
+          ].map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-[10px] font-bold uppercase text-ink/50">{label}</dt>
+              <dd className="font-semibold break-words text-ink/85">{value}</dd>
+            </div>
+          ))}
+        </dl>
         {profile.role === "member" && profile.status === "suspended" && (
           <p role="alert" className="mt-3 rounded-md border border-alert/70 bg-alert/15 px-3 py-2 text-sm font-semibold text-[#ffb3ae]">
             Hesabınız askıya alındı. Oyuna katılmak ve yeni talep oluşturmak için canlı destekten yardım isteyebilirsiniz.
