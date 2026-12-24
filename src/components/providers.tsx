@@ -41,7 +41,11 @@ export function useToast() {
 }
 
 const sameUser = (a: SessionUser | null, b: SessionUser | null) =>
-  a?.id === b?.id && a?.balance === b?.balance && a?.role === b?.role;
+  a?.id === b?.id &&
+  a?.balance === b?.balance &&
+  a?.role === b?.role &&
+  a?.nickname === b?.nickname &&
+  a?.avatar === b?.avatar;
 
 export function Providers({
   initialUser,

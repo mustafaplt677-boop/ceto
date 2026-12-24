@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
+import { AVATAR_OPTIONS, displayName } from "@/lib/avatars";
 import { api } from "@/lib/client";
 import type { SessionUser } from "@/lib/types";
 import {
@@ -9,12 +10,14 @@ import {
   validateBirthDate,
   validateEmail,
   validateNamePart,
+  validateNickname,
   validatePassword,
   validateTcKimlikNo,
   validateUsername,
 } from "@/lib/validation";
 import { useSession, useToast } from "./providers";
 import { Modal, Spinner } from "./ui";
+import { UserAvatar } from "./UserAvatar";
 
 function Field({
   label,
@@ -42,6 +45,8 @@ const EMPTY_REGISTER = {
   firstName: "",
   lastName: "",
   username: "",
+  nickname: "",
+  avatar: "bay",
   email: "",
   password: "",
   phone: "",
@@ -88,6 +93,7 @@ export function RegisterModal({ open, onClose }: { open: boolean; onClose: () =>
       validateUsername(form.username.trim()) ??
       validateNamePart(form.firstName.trim(), "Ad") ??
       validateNamePart(form.lastName.trim(), "Soyad") ??
+      validateNickname(form.nickname) ??
       validateEmail(form.email.trim()) ??
       validatePassword(form.password) ??
       (normalizeTrMobile(form.phone) ? null : "Geçerli bir cep telefonu numarası girin (+90 5XX XXX XX XX).") ??
@@ -101,6 +107,8 @@ export function RegisterModal({ open, onClose }: { open: boolean; onClose: () =>
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         username: form.username.trim(),
+        nickname: form.nickname.trim(),
+        avatar: form.avatar,
         email: form.email.trim(),
         password: form.password,
         phone: `+90${form.phone.replace(/\D/g, "")}`,
@@ -110,7 +118,7 @@ export function RegisterModal({ open, onClose }: { open: boolean; onClose: () =>
       setMe(user);
       setForm(EMPTY_REGISTER);
       onClose();
-      toast.success(`Üyeliğiniz oluşturuldu. Hoş geldiniz, ${user.username}.`);
+      toast.success(`Üyeliğiniz oluşturuldu. Hoş geldiniz, ${displayName(user.nickname, user.username)}.`);
       router.refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -127,6 +135,42 @@ export function RegisterModal({ open, onClose }: { open: boolean; onClose: () =>
           <Field label="Soyad" autoComplete="family-name" maxLength={40} required={false} {...bind("lastName")} />
         </div>
         <Field label="Kullanıcı Adı *" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={20} {...bind("username")} />
+        <Field
+          label="Rumuz (isteğe bağlı)"
+          autoComplete="nickname"
+          maxLength={24}
+          placeholder="Sohbette görünecek ad (2-24 karakter)"
+          required={false}
+          {...bind("nickname")}
+        />
+        <div>
+          <span className="field-label">Avatar</span>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Avatar seçimi">
+            {AVATAR_OPTIONS.map((option) => {
+              const active = form.avatar === option.key;
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => update("avatar", option.key)}
+                  className={`flex items-center gap-2 rounded-md border px-2.5 py-2 text-left transition ${
+                    active ? "border-gold bg-gold/15" : "border-line bg-black hover:border-gold/50"
+                  }`}
+                >
+                  <UserAvatar avatar={option.key} size={38} className={active ? "ring-2 ring-gold/60" : ""} />
+                  <span className="min-w-0">
+                    <span className={`block text-xs font-extrabold ${active ? "text-gold" : "text-ink/85"}`}>
+                      {option.label}
+                    </span>
+                    <span className="block text-[10px] leading-tight text-ink/50">{option.description}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <Field label="E-posta *" type="email" autoComplete="email" maxLength={254} placeholder="ornek@eposta.com" {...bind("email")} />
         <Field label="Şifre *" type="password" autoComplete="new-password" maxLength={72} placeholder="En az 6 karakter" {...bind("password")} />
         <label className="block">

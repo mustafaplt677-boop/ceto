@@ -1,9 +1,11 @@
 "use client";
 
 import { Trophy } from "lucide-react";
-import { formatDateTime, formatNumber, maskUsername } from "@/lib/format";
+import { cleanNickname } from "@/lib/avatars";
+import { formatDateTime, formatNumber } from "@/lib/format";
 import { PAYOUT_PLACE_LABELS } from "@/lib/payouts";
 import type { SessionUser, WinnerEntry } from "@/lib/types";
+import { UserAvatar } from "../UserAvatar";
 import { ChatPanel } from "./ChatPanel";
 
 type RoundGroup = {
@@ -94,10 +96,14 @@ export function InfoPanel({
                   <ul className="divide-y divide-line/30">
                     {round.lines.map((w, index) => {
                       const consolation = w.place !== "full";
+                      const winnerLabel = cleanNickname(w.nickname) ?? "Oyuncu";
                       return (
                         <li key={`${w.roundId}-${w.place}-${w.username}-${w.cell}-${index}`} className="py-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate font-bold text-gold">{maskUsername(w.username)}</span>
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <UserAvatar avatar={w.avatar} size={22} />
+                              <span className="truncate font-bold text-gold">{winnerLabel}</span>
+                            </span>
                             <span className="shrink-0 text-xs font-extrabold text-gold tabular-nums">
                               +{formatNumber(w.prize)} kredi
                             </span>

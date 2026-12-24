@@ -1,26 +1,46 @@
 "use client";
 
 import { ExternalLink } from "lucide-react";
+import { useEffect, useState } from "react";
 
-/** Two-line vertical marquee that scrolls the active rules upward across the header area. */
+const PAGE_SIZE = 2;
+const ROTATE_MS = 5000;
+
+/** Shows the active rules two at a time and advances to the next pair every 5 seconds. */
 export function InfoTicker({ rules, infoUrl }: { rules: string[]; infoUrl?: string }) {
-  const duration = Math.min(90, Math.max(14, rules.length * 4));
+  const [page, setPage] = useState(0);
+  const ruleKey = rules.join("\u0000");
+  const totalPages = Math.ceil(rules.length / PAGE_SIZE);
+  const pageIndex = totalPages > 0 ? page % totalPages : 0;
+  const visible = rules.slice(pageIndex * PAGE_SIZE, pageIndex * PAGE_SIZE + PAGE_SIZE);
+  const cycling = totalPages > 1;
+
+  useEffect(() => {
+    setPage(0);
+  }, [ruleKey]);
+
+  useEffect(() => {
+    if (totalPages <= 1) return;
+    const timer = window.setInterval(() => {
+      setPage((current) => (current + 1) % totalPages);
+    }, ROTATE_MS);
+    return () => window.clearInterval(timer);
+  }, [ruleKey, totalPages]);
 
   return (
     <div>
       {rules.length ? (
         <div className="info-ticker" title="Bilgilendirme kuralları">
-          <div className="info-ticker-track" style={{ animationDuration: `${duration}s` }}>
-            {[0, 1].map((copy) => (
-              <div key={copy} aria-hidden={copy === 1 || undefined}>
-                {rules.map((rule, index) => (
-                  <div key={`${copy}-${index}`} className="info-ticker-line" title={rule}>
-                    <span className="info-ticker-bullet" aria-hidden />
-                    <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{rule}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
+          <div key={pageIndex} className={`info-ticker-page ${cycling ? "info-ticker-page-cycle" : ""}`}>
+            {visible.map((rule, offset) => {
+              const index = pageIndex * PAGE_SIZE + offset;
+              return (
+                <div key={`${pageIndex}-${index}`} className="info-ticker-line" title={rule}>
+                  <span className="info-ticker-bullet" aria-hidden />
+                  <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{rule}</span>
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : (

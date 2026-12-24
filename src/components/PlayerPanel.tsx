@@ -1,15 +1,18 @@
 "use client";
 
-import { ArrowLeft, Banknote, Coins, Grid3x3, Headset, KeyRound, LayoutDashboard, RefreshCw, Trophy, UserRound, Wallet } from "lucide-react";
+import { ArrowLeft, Banknote, Coins, Grid3x3, Headset, KeyRound, LayoutDashboard, RefreshCw, Save, Trophy, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useSession } from "@/components/providers";
+import { useSession, useToast } from "@/components/providers";
 import { useRealtime } from "@/components/useRealtime";
-import { Badge, ErrorNote, Loading } from "@/components/ui";
+import { Badge, ErrorNote, Loading, Spinner } from "@/components/ui";
+import { UserAvatar } from "@/components/UserAvatar";
+import { AVATAR_OPTIONS, displayName, normalizeAvatar, type UserAvatar as AvatarKind } from "@/lib/avatars";
 import { api } from "@/lib/client";
 import { PAYMENT_STATUS_LABELS, type PaymentStatus } from "@/lib/constants";
 import { formatBirthDate, formatDateTime, formatNumber, formatPhone } from "@/lib/format";
 import type { PlayerPanelData } from "@/lib/types";
+import { validateNickname } from "@/lib/validation";
 import { TransactionTable } from "./admin/TransactionTable";
 import { PasswordModal } from "./AuthModals";
 import { PaymentModal } from "./PaymentModal";
@@ -37,7 +40,8 @@ function StatCard({ icon, label, value, sub }: { icon: ReactNode; label: string;
 
 /** Member dashboard: profile, balance, totals, ledger, payment requests, rewards and game history. */
 export function PlayerPanel() {
-  const { me, getVersion, syncMe } = useSession();
+  const { me, setMe, getVersion, syncMe } = useSession();
+  const toast = useToast();
   const [data, setData] = useState<PlayerPanelData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,8 +49,13 @@ export function PlayerPanel() {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [nickname, setNickname] = useState("");
+  const [avatar, setAvatar] = useState<AvatarKind>("bay");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const hasData = useRef(false);
+  const profileDirty = useRef(false);
 
   const viewerId = me?.id ?? null;
   const viewerRole = me?.role ?? null;
@@ -61,12 +70,18 @@ export function PlayerPanel() {
         const result = await api<PlayerPanelData>("/api/me/panel");
         hasData.current = true;
         setData(result);
+        if (!profileDirty.current) {
+          setNickname(result.profile.nickname ?? "");
+          setAvatar(normalizeAvatar(result.profile.avatar));
+        }
         setError(null);
         syncMe(
           {
             id: result.profile.id,
             username: result.profile.username,
             fullName: result.profile.fullName,
+            nickname: result.profile.nickname,
+            avatar: normalizeAvatar(result.profile.avatar),
             role: result.profile.role,
             balance: result.profile.balance,
           },
@@ -85,11 +100,13 @@ export function PlayerPanel() {
   useEffect(() => {
     if (viewerId === null) {
       hasData.current = false;
+      profileDirty.current = false;
       setData(null);
       setError(null);
       setLoading(false);
       return;
     }
+    profileDirty.current = false;
     void load(false);
     const timer = window.setInterval(() => {
       if (!document.hidden) void load(true);
@@ -102,6 +119,49 @@ export function PlayerPanel() {
   }, [load]);
   useRealtime("game", "refresh", refresh);
   useRealtime("admin", "refresh", refresh);
+
+  function resetProfileForm() {
+    profileDirty.current = false;
+    if (data) {
+      setNickname(data.profile.nickname ?? "");
+      setAvatar(normalizeAvatar(data.profile.avatar));
+    }
+    setProfileError(null);
+  }
+
+  async function saveProfile() {
+    if (savingProfile) return;
+    const clean = nickname.trim().replace(/\s+/g, " ");
+    const problem = validateNickname(clean);
+    if (problem) {
+      setProfileError(problem);
+      return;
+    }
+    setSavingProfile(true);
+    setProfileError(null);
+    try {
+      const saved = await api<{ ok: boolean; nickname: string | null; avatar: AvatarKind }>("/api/me/panel", {
+        nickname: clean,
+        avatar,
+      });
+      const savedNickname = saved.nickname ?? null;
+      const savedAvatar = normalizeAvatar(saved.avatar);
+      profileDirty.current = false;
+      setNickname(savedNickname ?? "");
+      setAvatar(savedAvatar);
+      setData((current) =>
+        current
+          ? { ...current, profile: { ...current.profile, nickname: savedNickname, avatar: savedAvatar } }
+          : current,
+      );
+      if (me) setMe({ ...me, nickname: savedNickname, avatar: savedAvatar });
+      toast.success("Rumuz ve avatar güncellendi.");
+    } catch (err) {
+      setProfileError((err as Error).message || "Profil kaydedilemedi.");
+    } finally {
+      setSavingProfile(false);
+    }
+  }
 
   if (viewerId === null) {
     return (
@@ -165,19 +225,20 @@ export function PlayerPanel() {
       <section className="panel p-4 sm:p-5" aria-label="Profil bilgileri">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gold font-display text-2xl font-black text-black">
-              {profile.username.charAt(0).toUpperCase()}
-            </span>
+            <UserAvatar avatar={profile.avatar} size={56} className="border-2" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate font-display text-xl font-bold text-gold">{profile.username}</h2>
+                <h2 className="truncate font-display text-xl font-bold text-gold">
+                  {displayName(profile.nickname, profile.username)}
+                </h2>
                 <Badge tone={profile.status === "active" ? "gold" : "alert"}>
                   {profile.status === "active" ? "Aktif Üye" : "Askıya Alındı"}
                 </Badge>
                 {profile.role === "admin" && <Badge tone="muted">Yönetici</Badge>}
               </div>
               <p className="truncate text-sm text-ink/75">
-                {profile.fullName} · {formatPhone(profile.phone)}
+                <span className="font-semibold text-gold/90">@{profile.username}</span> · {profile.fullName} ·{" "}
+                {formatPhone(profile.phone)}
               </p>
               <p className="mt-1 text-xs text-ink/55">
                 Kayıt: {formatDateTime(profile.createdAt)} · Son giriş: {formatDateTime(profile.lastLoginAt)}
@@ -224,6 +285,103 @@ export function PlayerPanel() {
             </div>
           ))}
         </dl>
+        {profile.role === "member" && (
+          <div className="mt-4 border-t border-line pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold text-gold">Rumuz ve Avatar</h3>
+                <p className="text-xs text-ink/55">
+                  Sohbette ve oyunda görünen adınızı ve avatar karakterinizi seçin.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-gold/10 px-2 py-0.5 text-[10px] font-bold text-gold">
+                <UserAvatar avatar={avatar} size={16} />
+                Önizleme: {nickname.trim() ? nickname.trim() : profile.username}
+              </span>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <label className="block">
+                <span className="field-label">Rumuz</span>
+                <input
+                  className="field"
+                  value={nickname}
+                  onChange={(event) => {
+                    setNickname(event.target.value);
+                    profileDirty.current = true;
+                    setProfileError(null);
+                  }}
+                  maxLength={24}
+                  placeholder={profile.username}
+                  disabled={savingProfile}
+                />
+                <span className="mt-1 block text-[10px] text-ink/45">
+                  Boş bırakırsanız kullanıcı adınız görünür. 2-24 karakter.
+                </span>
+              </label>
+              <div>
+                <span className="field-label">Avatar karakteri</span>
+                <div className="flex gap-2" role="radiogroup" aria-label="Avatar seçimi">
+                  {AVATAR_OPTIONS.map((option) => {
+                    const active = avatar === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setAvatar(option.key);
+                          profileDirty.current = true;
+                          setProfileError(null);
+                        }}
+                        disabled={savingProfile}
+                        className={`flex items-center gap-2 rounded-md border px-2.5 py-2 text-left transition disabled:opacity-60 ${
+                          active ? "border-gold bg-gold/15" : "border-line bg-black hover:border-gold/50"
+                        }`}
+                      >
+                        <UserAvatar
+                          avatar={option.key}
+                          size={34}
+                          className={active ? "ring-2 ring-gold/60" : ""}
+                        />
+                        <span className={`text-xs font-extrabold ${active ? "text-gold" : "text-ink/80"}`}>
+                          {option.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+            {profileError && (
+              <p
+                role="alert"
+                className="mt-2 rounded-md border border-alert/60 bg-alert/10 px-3 py-2 text-xs text-[#ffb3ae]"
+              >
+                {profileError}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-gold btn-sm"
+                onClick={() => void saveProfile()}
+                disabled={savingProfile}
+              >
+                {savingProfile ? <Spinner size={14} /> : <Save size={14} aria-hidden />} Kaydet
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={resetProfileForm}
+                disabled={savingProfile}
+              >
+                Sıfırla
+              </button>
+              <span className="text-[10px] text-ink/45">Rumuz ve avatar kaydedildiğinde sohbette görünür.</span>
+            </div>
+          </div>
+        )}
         {profile.role === "member" && profile.status === "suspended" && (
           <p role="alert" className="mt-3 rounded-md border border-alert/70 bg-alert/15 px-3 py-2 text-sm font-semibold text-[#ffb3ae]">
             Hesabınız askıya alındı. Oyuna katılmak ve yeni talep oluşturmak için canlı destekten yardım isteyebilirsiniz.

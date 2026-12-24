@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/lib/client";
+import { displayName } from "@/lib/avatars";
 import { formatNumber } from "@/lib/format";
 import type { SessionUser } from "@/lib/types";
 import { PasswordModal, RegisterModal } from "./AuthModals";
@@ -12,6 +13,7 @@ import { PaymentModal } from "./PaymentModal";
 import { useSession, useToast } from "./providers";
 import { SupportModal } from "./SupportModal";
 import { Spinner } from "./ui";
+import { UserAvatar } from "./UserAvatar";
 import { WithdrawModal } from "./WithdrawModal";
 
 export const FOCUS_LOGIN_EVENT = "wt:focus-login";
@@ -193,8 +195,12 @@ function UserMenu({ user }: { user: SessionUser }) {
   return (
     <div className="flex items-center justify-end gap-2 md:gap-3">
       <div className="min-w-0 text-right leading-tight">
-        <div className="truncate text-sm font-extrabold text-gold">{user.username}</div>
-        <div className="text-[11px] text-ink/60">{user.role === "admin" ? "Yönetici" : "Üye"}</div>
+        <div className="truncate text-sm font-extrabold text-gold">
+          {user.role === "member" ? displayName(user.nickname, user.username) : user.username}
+        </div>
+        <div className="text-[11px] text-ink/60">
+          {user.role === "admin" ? "Yönetici" : user.nickname ? `@${user.username}` : "Üye"}
+        </div>
       </div>
       {user.role === "admin" && (
         <Link href="/admin" className="btn btn-gold !gap-1.5 !px-2.5 !text-xs sm:!px-3 sm:!text-sm">
@@ -215,9 +221,7 @@ function UserMenu({ user }: { user: SessionUser }) {
           aria-label="Profil menüsü"
           onClick={() => setOpen((v) => !v)}
         >
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-gold text-xs font-black text-black">
-            {user.username.charAt(0).toUpperCase()}
-          </span>
+          <UserAvatar avatar={user.avatar} size={24} />
           <ChevronDown size={14} />
         </button>
         {user.role === "member" && supportUnread > 0 && (
@@ -227,7 +231,15 @@ function UserMenu({ user }: { user: SessionUser }) {
         )}
         {open && (
           <div role="menu" className="panel absolute top-[calc(100%+6px)] right-0 z-50 w-64 animate-pop overflow-hidden shadow-2xl">
-            <div className="border-b border-line px-4 py-2 text-xs text-ink/65">{user.fullName}</div>
+            <div className="border-b border-line px-4 py-2 text-xs text-ink/65">
+              {user.role === "member" && user.nickname ? (
+                <>
+                  <span className="font-bold text-gold">{user.nickname}</span> · @{user.username}
+                </>
+              ) : (
+                user.fullName
+              )}
+            </div>
             {user.role === "admin" && (
               <Link role="menuitem" href="/admin" className={itemClass} onClick={() => setOpen(false)}>
                 <LayoutDashboard size={15} /> Back Office

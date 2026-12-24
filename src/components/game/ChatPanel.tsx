@@ -3,7 +3,9 @@
 import { Check, ChevronDown, MessageCircle, Plus, Send, Star, Users, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRealtime } from "@/components/useRealtime";
+import { UserAvatar } from "@/components/UserAvatar";
 import { Spinner } from "@/components/ui";
+import { displayName } from "@/lib/avatars";
 import { api } from "@/lib/client";
 import type {
   ChatAudience,
@@ -177,9 +179,10 @@ export function ChatPanel({ me }: { me: SessionUser }) {
 
   const selectedGroup: ChatGroupOption | null =
     contacts.groups.find((group) => group.id === selectedGroupId) ?? null;
-  const selectedUserNames = selectedUserIds.map(
-    (id) => contacts.users.find((user) => user.id === id)?.username ?? `Kullanıcı #${id}`,
-  );
+  const selectedUserNames = selectedUserIds.map((id) => {
+    const found = contacts.users.find((user) => user.id === id);
+    return found ? displayName(found.nickname, found.username) : `Kullanıcı #${id}`;
+  });
   const targetLabel =
     mode === "all"
       ? "Tüm kullanıcılara gönder"
@@ -289,11 +292,16 @@ export function ChatPanel({ me }: { me: SessionUser }) {
           {
             ...created,
             members: [
-              { id: me.id, username: me.username },
-              ...groupMemberIds.map((id) => ({
-                id,
-                username: previous.users.find((user) => user.id === id)?.username ?? `Kullanıcı #${id}`,
-              })),
+              { id: me.id, username: me.username, nickname: me.nickname, avatar: me.avatar },
+              ...groupMemberIds.map((id) => {
+                const found = previous.users.find((user) => user.id === id);
+                return {
+                  id,
+                  username: found?.username ?? `Kullanıcı #${id}`,
+                  nickname: found?.nickname ?? null,
+                  avatar: found?.avatar ?? ("bay" as const),
+                };
+              }),
             ],
           },
           ...previous.groups.filter((group) => group.id !== created.id),
@@ -436,7 +444,10 @@ export function ChatPanel({ me }: { me: SessionUser }) {
                           >
                             {selected && <Check size={11} aria-hidden />}
                           </span>
-                          <span className="truncate text-xs font-bold text-ink/90">{user.username}</span>
+                          <UserAvatar avatar={user.avatar} size={18} />
+                          <span className="truncate text-xs font-bold text-ink/90" title={`@${user.username}`}>
+                            {displayName(user.nickname, user.username)}
+                          </span>
                           {user.active && (
                             <span className="inline-flex shrink-0 items-center gap-1 text-[9.5px] font-bold text-emerald-400">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden />
@@ -546,7 +557,10 @@ export function ChatPanel({ me }: { me: SessionUser }) {
                             >
                               {chosen && <Check size={9} aria-hidden />}
                             </span>
-                            <span className="truncate text-ink/85">{user.username}</span>
+                            <UserAvatar avatar={user.avatar} size={14} />
+                            <span className="truncate text-ink/85" title={`@${user.username}`}>
+                              {displayName(user.nickname, user.username)}
+                            </span>
                           </button>
                         );
                       })
@@ -608,15 +622,19 @@ export function ChatPanel({ me }: { me: SessionUser }) {
           <ul className="space-y-1.5">
             {messages.map((message) => {
               const mine = message.userId === me.id;
+              const senderName = displayName(message.nickname, message.username);
               return (
-                <li key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                <li key={message.id} className={`flex items-start gap-1.5 ${mine ? "flex-row-reverse" : ""}`}>
+                  <UserAvatar avatar={message.avatar} size={22} className="mt-0.5" />
                   <div
-                    className={`max-w-[88%] rounded-lg border px-2.5 py-1.5 text-[12.5px] leading-snug ${
+                    className={`max-w-[82%] rounded-lg border px-2.5 py-1.5 text-[12.5px] leading-snug ${
                       mine ? "border-gold/50 bg-gold/15 text-ink" : "border-line/70 bg-panel text-ink/90"
                     }`}
                   >
                     <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px]">
-                      <span className="truncate font-extrabold text-gold">{mine ? "Siz" : message.username}</span>
+                      <span className="truncate font-extrabold text-gold" title={`@${message.username}`}>
+                        {mine ? `${senderName} (Siz)` : senderName}
+                      </span>
                       <span className="shrink-0 tabular-nums text-ink/45">{clockLabel(message.createdAt)}</span>
                     </div>
                     {message.audience !== "all" && (
