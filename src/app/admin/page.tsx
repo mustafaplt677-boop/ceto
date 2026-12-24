@@ -330,7 +330,7 @@ export default function DashboardPage() {
                 ["/admin/kazananlar", "Kazananlar"],
                 ["/admin/kasa", "Kasa Hesabı"],
                 ["/admin/sistem-durumu", "Sistem Durumu"],
-                ["/admin/destek", "Canlı Destek"],
+                ["/support", "Canlı Destek"],
               ].map(([href, label]) => (
                 <Link key={href} href={href} className="rounded-md border border-line bg-black px-3 py-2 font-bold text-ink/80 hover:border-gold/60 hover:text-gold">
                   {label}

@@ -2,14 +2,15 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { supportMessages, supportThreads } from "@/db/schema";
 import { handle, positiveInt, readBody, requireUser, text } from "@/lib/api";
+import { normalizeAvatar } from "@/lib/avatars";
 import { ApiError } from "@/lib/errors";
 import { logEvent } from "@/lib/logs";
 import { broadcast } from "@/lib/realtime";
-import type { MemberSupportData, SupportMessageRow, SupportThreadDetail, SupportThreadRow } from "@/lib/types";
+import type { MemberSupportData, SessionUser, SupportMessageRow, SupportThreadDetail, SupportThreadRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-async function loadThreads(userId: number, username: string): Promise<SupportThreadDetail[]> {
+async function loadThreads(user: SessionUser): Promise<SupportThreadDetail[]> {
   const threads = await db
     .select({
       id: supportThreads.id,
@@ -20,10 +21,10 @@ async function loadThreads(userId: number, username: string): Promise<SupportThr
       userUnread: supportThreads.userUnread,
       lastMessageAt: supportThreads.lastMessageAt,
       createdAt: supportThreads.createdAt,
-      lastMessage: sql<string | null>`(select m.body from support_messages m where m.thread_id = support_threads.id order by m.id desc limit 1)`,
+      lastMessage: sql<string | null>`(select m.body from support_messages m where m.thread_id = support_threads.id and coalesce((to_jsonb(m)->>'is_internal')::boolean, false) = false order by m.id desc limit 1)`,
     })
     .from(supportThreads)
-    .where(eq(supportThreads.userId, userId))
+    .where(eq(supportThreads.userId, user.id))
     .orderBy(desc(supportThreads.lastMessageAt), desc(supportThreads.id))
     .limit(30);
   if (!threads.length) return [];
@@ -34,6 +35,7 @@ async function loadThreads(userId: number, username: string): Promise<SupportThr
       threadId: supportMessages.threadId,
       senderRole: supportMessages.senderRole,
       body: supportMessages.body,
+      internal: sql<boolean>`coalesce((to_jsonb(support_messages)->>'is_internal')::boolean, false)`,
       createdAt: supportMessages.createdAt,
     })
     .from(supportMessages)
@@ -44,7 +46,9 @@ async function loadThreads(userId: number, username: string): Promise<SupportThr
     const thread: SupportThreadRow = {
       id: t.id,
       userId: t.userId,
-      username,
+      username: user.username,
+      nickname: user.nickname,
+      avatar: normalizeAvatar(user.avatar),
       subject: t.subject,
       status: t.status,
       adminUnread: t.adminUnread,
@@ -56,14 +60,15 @@ async function loadThreads(userId: number, username: string): Promise<SupportThr
     return {
       thread,
       messages: messages
-        .filter((m) => m.threadId === t.id)
+        .filter((m) => m.threadId === t.id && !m.internal)
         .map(
           (m): SupportMessageRow => ({
             id: m.id,
             threadId: m.threadId,
             senderRole: m.senderRole,
-            senderUsername: m.senderRole === "member" ? username : null,
+            senderUsername: m.senderRole === "member" ? user.username : null,
             body: m.body,
+            internal: false,
             createdAt: m.createdAt.toISOString(),
           }),
         ),
@@ -86,7 +91,7 @@ export async function GET(request: Request) {
       return { unread: row?.unread ?? 0 };
     }
 
-    const threads = await loadThreads(user.id, user.username);
+    const threads = await loadThreads(user);
     if (threads.some((t) => t.thread.userUnread > 0)) {
       await db
         .update(supportThreads)
