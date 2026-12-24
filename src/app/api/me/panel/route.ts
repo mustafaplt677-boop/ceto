@@ -1,11 +1,15 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { paymentRequests, rounds, tickets, transactions, users, withdrawalRequests } from "@/db/schema";
-import { handle, requireUser } from "@/lib/api";
+import { handle, rateLimit, readBody, requireUser } from "@/lib/api";
+import { cleanNickname, normalizeAvatar } from "@/lib/avatars";
 import { projectedPrize } from "@/lib/distribution";
+import { ApiError } from "@/lib/errors";
 import { countParticipants, getLatestRound, hasJoined, syncRounds } from "@/lib/game";
+import { logEvent } from "@/lib/logs";
 import { listTransactions } from "@/lib/queries";
 import type { MemberPaymentRow, MemberWithdrawalRow, PlayerPanelData } from "@/lib/types";
+import { validateNickname } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +26,8 @@ export async function GET() {
           .select({
             id: users.id,
             username: users.username,
+            nickname: users.nickname,
+            avatar: users.avatar,
             fullName: users.fullName,
             firstName: users.firstName,
             lastName: users.lastName,
@@ -167,6 +173,7 @@ export async function GET() {
     const data: PlayerPanelData = {
       profile: {
         ...profile,
+        avatar: normalizeAvatar(profile.avatar),
         createdAt: profile.createdAt.toISOString(),
         lastLoginAt: profile.lastLoginAt ? profile.lastLoginAt.toISOString() : null,
       },
@@ -196,5 +203,34 @@ export async function GET() {
       activeRound,
     };
     return data;
+  });
+}
+
+/** Saves the caller's display nickname (rumuz) and bay/bayan avatar. */
+export async function POST(request: Request) {
+  return handle(async () => {
+    const payload = await readBody(request);
+    const user = await requireUser();
+    rateLimit(`profile:${user.id}`, 20, 60_000);
+
+    const nickname = cleanNickname(typeof payload.nickname === "string" ? payload.nickname.slice(0, 60) : "");
+    const problem = validateNickname(nickname ?? "");
+    if (problem) throw new ApiError(400, problem);
+    if (payload.avatar !== "bay" && payload.avatar !== "bayan") {
+      throw new ApiError(400, "Geçersiz avatar seçimi.");
+    }
+    const avatar = normalizeAvatar(payload.avatar);
+
+    await db.update(users).set({ nickname, avatar }).where(eq(users.id, user.id));
+    await logEvent({
+      userId: user.id,
+      username: user.username,
+      actorRole: user.role === "admin" ? "admin" : "member",
+      category: "member",
+      action: "profile_updated",
+      description: `${user.username} profilini güncelledi (rumuz: ${nickname ?? "—"}, avatar: ${avatar}).`,
+      meta: { nickname, avatar },
+    });
+    return { ok: true, nickname, avatar };
   });
 }

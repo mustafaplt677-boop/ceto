@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chatFavorites, chatGroupMembers, chatGroups, users } from "@/db/schema";
 import { handle, positiveInt, rateLimit, readBody, requireUser } from "@/lib/api";
+import { cleanNickname, normalizeAvatar } from "@/lib/avatars";
 import { isChatSetupError, resultRows, touchChatPresence } from "@/lib/chat";
 import { ApiError } from "@/lib/errors";
 import { broadcast } from "@/lib/realtime";
@@ -15,6 +16,8 @@ const MAX_GROUP_MEMBERS = 30;
 type UserRow = {
   id: number;
   username: string;
+  nickname: string | null;
+  avatar: string | null;
   active: boolean;
   favorite: boolean;
 };
@@ -23,7 +26,7 @@ type GroupRow = {
   id: number;
   name: string;
   owner_id: number;
-  members: { id: number; username: string }[] | null;
+  members: { id: number; username: string; nickname: string | null; avatar: string | null }[] | null;
 };
 
 function parseMemberIds(value: unknown) {
@@ -49,6 +52,8 @@ export async function GET() {
           select
             u.id,
             u.username,
+            u.nickname,
+            u.avatar,
             (p.last_seen_at is not null and p.last_seen_at >= now() - interval '${sql.raw(ACTIVE_WINDOW)}') as active,
             (f.favorite_user_id is not null) as favorite
           from public.users u
@@ -74,7 +79,12 @@ export async function GET() {
             g.name,
             g.owner_id,
             (select coalesce(
-                json_agg(json_build_object('id', u.id, 'username', u.username) order by u.username),
+                json_agg(json_build_object(
+                  'id', u.id,
+                  'username', u.username,
+                  'nickname', u.nickname,
+                  'avatar', u.avatar
+                ) order by u.username),
                 '[]'::json)
                from public.chat_group_members gm
                join public.users u on u.id = gm.user_id
@@ -89,6 +99,8 @@ export async function GET() {
       const options: ChatUserOption[] = resultRows<UserRow>(usersRaw).map((row) => ({
         id: Number(row.id),
         username: String(row.username),
+        nickname: cleanNickname(row.nickname),
+        avatar: normalizeAvatar(row.avatar),
         active: Boolean(row.active),
         favorite: Boolean(row.favorite),
       }));
@@ -97,7 +109,12 @@ export async function GET() {
         name: String(row.name),
         ownerId: Number(row.owner_id),
         members: Array.isArray(row.members)
-          ? row.members.map((member) => ({ id: Number(member.id), username: String(member.username) }))
+          ? row.members.map((member) => ({
+              id: Number(member.id),
+              username: String(member.username),
+              nickname: cleanNickname(member.nickname),
+              avatar: normalizeAvatar(member.avatar),
+            }))
           : [],
       }));
 

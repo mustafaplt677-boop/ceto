@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { roundDistributions, transactions, users } from "@/db/schema";
 import { handle } from "@/lib/api";
+import { cleanNickname, normalizeAvatar } from "@/lib/avatars";
 import { getSessionUser } from "@/lib/auth";
 import { getLatestRound, getSettings, roundCapacityFor, syncRounds } from "@/lib/game";
 import { projectedPrize } from "@/lib/distribution";
@@ -33,7 +34,16 @@ type FeedRow = {
   cancelled: { id: number; cancelledAt: number | null; minParticipants: number } | null;
   tickets: [number, number, string][] | null;
   cursor: string | number | null;
-  winners: { roundId: number; cell: number | null; username: string; prize: number; place: string | null; at: number | null }[] | null;
+  winners: {
+    roundId: number;
+    cell: number | null;
+    username: string;
+    nickname: string | null;
+    avatar: string | null;
+    prize: number;
+    place: string | null;
+    at: number | null;
+  }[] | null;
   participants: number | null;
   joined: boolean | null;
   todayTotal: string | number | null;
@@ -127,6 +137,8 @@ export async function GET(request: Request) {
             r.id as round_id,
             coalesce(nullif(p_element->>'userId', '')::int, r.winner_user_id) as user_id,
             coalesce(nullif(p_element->>'username', ''), u.username) as username,
+            to_jsonb(u)->>'nickname' as nickname,
+            coalesce(to_jsonb(u)->>'avatar', 'bay') as avatar,
             coalesce(nullif(p_element->>'cell', '')::int, 0) as cell,
             coalesce(nullif(p_element->>'amount', '')::int, 0) as prize,
             coalesce(nullif(p_element->>'place', ''), 'full') as place,
@@ -137,7 +149,7 @@ export async function GET(request: Request) {
           cross join lateral jsonb_array_elements(
             case when jsonb_typeof(rd.payouts) = 'array' then rd.payouts else '[]'::jsonb end
           ) as p_element
-          left join public.users u on u.id = nullif(p_element->>'userId', '')::int
+          left join public.users u on u.id = coalesce(nullif(p_element->>'userId', '')::int, r.winner_user_id)
           where jsonb_array_length(
             case when jsonb_typeof(rd.payouts) = 'array' then rd.payouts else '[]'::jsonb end
           ) > 0
@@ -148,6 +160,8 @@ export async function GET(request: Request) {
             r.id,
             fb.user_id,
             u.username,
+            to_jsonb(u)->>'nickname',
+            coalesce(to_jsonb(u)->>'avatar', 'bay'),
             fb.cell,
             fb.amount,
             fb.place,
@@ -207,6 +221,8 @@ export async function GET(request: Request) {
                   'roundId', w.round_id,
                   'cell', w.cell,
                   'username', w.username,
+                  'nickname', w.nickname,
+                  'avatar', w.avatar,
                   'prize', w.prize,
                   'place', w.place,
                   'at', w.won_at
@@ -217,7 +233,7 @@ export async function GET(request: Request) {
               '[]'::json)
              from (
                select
-                 p.round_id, p.cell, p.username, p.prize, p.place,
+                 p.round_id, p.cell, p.username, p.nickname, p.avatar, p.prize, p.place,
                  coalesce(extract(epoch from coalesce(p.drawn_at, p.ends_at)) * 1000, 0)::bigint as won_at
                from payout_rows p
                where p.username is not null
@@ -230,7 +246,7 @@ export async function GET(request: Request) {
           (select coalesce(sum(tx.amount), 0)::bigint
              from public.transactions tx
             where tx.type = 'prize'
-              and tx.created_at >= ${todayStart}) as today_total,
+              and tx.created_at >= ${todayStart}) as "todayTotal",
           (select count(distinct rp.user_id)::int
              from public.round_participants rp
             where rp.round_id = ${roundId}) as participants,
@@ -378,6 +394,8 @@ export async function GET(request: Request) {
         roundId: Number(w.roundId),
         cell: Number(w.cell ?? 0),
         username: String(w.username),
+        nickname: cleanNickname(w.nickname),
+        avatar: normalizeAvatar(w.avatar),
         prize: Number(w.prize ?? 0),
         place: payoutPlace(w.place),
         at: w.at !== null && w.at !== undefined ? Number(w.at) : 0,

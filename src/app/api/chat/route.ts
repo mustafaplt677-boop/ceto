@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chatGroupMembers, chatGroups, chatMessageRecipients, chatMessages, users } from "@/db/schema";
 import { handle, positiveInt, rateLimit, readBody, requireUser } from "@/lib/api";
+import { cleanNickname, displayName, normalizeAvatar } from "@/lib/avatars";
 import { isChatSetupError, resultRows, touchChatPresence } from "@/lib/chat";
 import { ApiError } from "@/lib/errors";
 import { broadcast } from "@/lib/realtime";
@@ -17,6 +18,8 @@ type RawChatRow = {
   id: number;
   user_id: number;
   username: string;
+  nickname: string | null;
+  avatar: string | null;
   body: string;
   created_at: Date | string;
   audience: string | null;
@@ -39,6 +42,8 @@ function toMessage(row: RawChatRow): ChatMessageRow {
     id: Number(row.id),
     userId: Number(row.user_id),
     username: String(row.username),
+    nickname: cleanNickname(row.nickname),
+    avatar: normalizeAvatar(row.avatar),
     body: String(row.body),
     createdAt: toIso(row.created_at),
     audience: toAudience(row.audience),
@@ -59,8 +64,11 @@ export async function GET(request: Request) {
       await touchChatPresence(user.id);
       const rowsRaw = await db.execute(sql`
         select
-          m.id, m.user_id, u.username, m.body, m.created_at, m.audience, m.group_id, g.name as group_name,
-          (select coalesce(json_agg(ru.username order by ru.username), '[]'::json)
+          m.id, m.user_id, u.username, u.nickname, u.avatar, m.body, m.created_at, m.audience, m.group_id, g.name as group_name,
+          (select coalesce(
+              json_agg(coalesce(nullif(btrim(ru.nickname), ''), ru.username)
+                order by coalesce(nullif(btrim(ru.nickname), ''), ru.username)),
+              '[]'::json)
              from public.chat_message_recipients cr
              join public.users ru on ru.id = cr.user_id
             where cr.message_id = m.id) as recipients
@@ -143,13 +151,13 @@ export async function POST(request: Request) {
           throw new ApiError(400, `En fazla ${MAX_RECIPIENTS} alıcı seçilebilir.`);
         }
         const found = await db
-          .select({ id: users.id, username: users.username })
+          .select({ id: users.id, username: users.username, nickname: users.nickname })
           .from(users)
           .where(and(inArray(users.id, recipientIds), eq(users.role, "member"), eq(users.status, "active")));
         if (found.length !== recipientIds.length) {
           throw new ApiError(400, "Seçilen kullanıcılardan bazıları uygun değil.");
         }
-        recipientNames = found.map((row) => row.username);
+        recipientNames = found.map((row) => displayName(row.nickname, row.username));
       } else if (audience === "group") {
         groupId = positiveInt(payload.groupId);
         if (!groupId) throw new ApiError(400, "Grup seçin.");
@@ -181,6 +189,8 @@ export async function POST(request: Request) {
         id: inserted.id,
         userId: user.id,
         username: user.username,
+        nickname: user.nickname,
+        avatar: user.avatar,
         body: raw,
         createdAt: toIso(inserted.createdAt),
         audience,

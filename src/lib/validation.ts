@@ -5,6 +5,7 @@ const FULL_NAME_RE = /^[\p{L}][\p{L} .'-]{2,59}$/u;
 const NAME_PART_RE = /^[\p{L}][\p{L} .'-]{1,39}$/u;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESERVED = new Set(["admin", "yonetici", "sistem", "wolttombala", "destek", "moderator"]);
+const NICKNAME_RE = /^[\p{L}\p{N}_. -]+$/u;
 
 export function validateUsername(value: string) {
   if (!USERNAME_RE.test(value)) {
@@ -16,6 +17,16 @@ export function validateUsername(value: string) {
 
 export function validatePassword(value: string) {
   if (value.length < 6 || value.length > 72) return "Şifre 6-72 karakter olmalıdır.";
+  return null;
+}
+
+/** Optional display nickname (rumuz): empty is allowed, otherwise 2-24 letters/numbers. */
+export function validateNickname(value: string) {
+  const nickname = value.trim().replace(/\s+/g, " ");
+  if (!nickname) return null;
+  if (nickname.length < 2 || nickname.length > 24 || !NICKNAME_RE.test(nickname)) {
+    return "Rumuz 2-24 karakter olmalı; harf, rakam, boşluk, nokta, tire ve alt çizgi kullanılabilir.";
+  }
   return null;
 }
 

@@ -5,6 +5,7 @@ import { clientIp, handle, rateLimit, readBody, text } from "@/lib/api";
 import { createSession } from "@/lib/auth";
 import { ensureBootstrap } from "@/lib/bootstrap";
 import { ApiError } from "@/lib/errors";
+import { normalizeAvatar } from "@/lib/avatars";
 import { logEvent } from "@/lib/logs";
 import { verifyPassword } from "@/lib/password";
 
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
         id: user.id,
         username: user.username,
         fullName: user.fullName,
+        nickname: user.nickname,
+        avatar: normalizeAvatar(user.avatar),
         role: user.role,
         balance: user.balance,
       },

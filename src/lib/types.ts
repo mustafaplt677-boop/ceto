@@ -1,3 +1,4 @@
+import type { UserAvatar } from "./avatars";
 import type {
   BoxNumberingMethod,
   Phase,
@@ -14,6 +15,8 @@ export type SessionUser = {
   id: number;
   username: string;
   fullName: string;
+  nickname: string | null;
+  avatar: UserAvatar;
   role: "member" | "admin";
   balance: number;
 };
@@ -66,6 +69,8 @@ export type WinnerEntry = {
   roundId: number;
   cell: number;
   username: string;
+  nickname: string | null;
+  avatar: UserAvatar;
   prize: number;
   at: number;
   /** "full" for a full-hit winner, lucky1..3 for consolation prizes. */
@@ -78,12 +83,14 @@ export type ChatMessageRow = {
   id: number;
   userId: number;
   username: string;
+  nickname: string | null;
+  avatar: UserAvatar;
   body: string;
   createdAt: string;
   audience: ChatAudience;
   groupId: number | null;
   groupName: string | null;
-  /** Usernames of selected recipients for direct messages. */
+  /** Display names (nickname when set, else username) of selected recipients for direct messages. */
   recipients: string[];
 };
 
@@ -97,6 +104,8 @@ export type ChatResponse = {
 export type ChatUserOption = {
   id: number;
   username: string;
+  nickname: string | null;
+  avatar: UserAvatar;
   active: boolean;
   favorite: boolean;
 };
@@ -105,7 +114,7 @@ export type ChatGroupOption = {
   id: number;
   name: string;
   ownerId: number;
-  members: { id: number; username: string }[];
+  members: { id: number; username: string; nickname: string | null; avatar: UserAvatar }[];
 };
 
 export type ChatContacts = {
@@ -525,6 +534,8 @@ export type PlayerPanelData = {
   profile: {
     id: number;
     username: string;
+    nickname: string | null;
+    avatar: UserAvatar;
     fullName: string;
     firstName: string | null;
     lastName: string | null;

@@ -23,6 +23,8 @@ export const users = pgTable(
     id: serial("id").primaryKey(),
     username: text("username").notNull(),
     usernameKey: text("username_key").notNull(),
+    nickname: text("nickname"),
+    avatar: text("avatar").$type<"bay" | "bayan">().notNull().default("bay"),
     passwordHash: text("password_hash").notNull(),
     fullName: text("full_name").notNull(),
     firstName: text("first_name"),
@@ -41,6 +43,11 @@ export const users = pgTable(
     uniqueIndex("users_username_key_idx").on(t.usernameKey),
     index("users_created_at_idx").on(t.createdAt),
     check("users_balance_non_negative", sql`${t.balance} >= 0`),
+    check("users_avatar_check", sql`${t.avatar} in ('bay', 'bayan')`),
+    check(
+      "users_nickname_check",
+      sql`${t.nickname} is null or char_length(btrim(${t.nickname})) between 2 and 24`,
+    ),
   ],
 );
 

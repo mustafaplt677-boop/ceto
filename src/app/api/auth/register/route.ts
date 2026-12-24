@@ -4,6 +4,7 @@ import { users } from "@/db/schema";
 import { clientIp, handle, rateLimit, readBody, text } from "@/lib/api";
 import { createSession } from "@/lib/auth";
 import { ensureBootstrap } from "@/lib/bootstrap";
+import { cleanNickname, normalizeAvatar } from "@/lib/avatars";
 import { ApiError } from "@/lib/errors";
 import { logEvent } from "@/lib/logs";
 import { hashPassword } from "@/lib/password";
@@ -13,6 +14,7 @@ import {
   validateBirthDate,
   validateEmail,
   validateNamePart,
+  validateNickname,
   validatePassword,
   validateTcKimlikNo,
   validateUsername,
@@ -27,6 +29,8 @@ export async function POST(request: Request) {
     const lastName = text(body.lastName, 60).replace(/\s+/g, " ");
     const email = text(body.email, 254).toLowerCase();
     const fullName = `${firstName} ${lastName}`.trim() || username;
+    const nickname = cleanNickname(typeof body.nickname === "string" ? body.nickname.slice(0, 60) : "");
+    const avatar = normalizeAvatar(body.avatar);
     const phone = normalizeTrMobile(text(body.phone, 30));
     const tcKimlikNo = text(body.tcKimlikNo, 20).replace(/\s+/g, "");
     const birthDateRaw = text(body.birthDate, 20);
@@ -36,6 +40,7 @@ export async function POST(request: Request) {
       validateUsername(username) ??
       validateNamePart(firstName, "Ad") ??
       validateNamePart(lastName, "Soyad") ??
+      validateNickname(nickname ?? "") ??
       validateEmail(email) ??
       validatePassword(password) ??
       (phone ? null : "Geçerli bir cep telefonu numarası girin (+90 5XX XXX XX XX).") ??
@@ -50,6 +55,8 @@ export async function POST(request: Request) {
       .values({
         username,
         usernameKey: username.toLowerCase(),
+        nickname,
+        avatar,
         passwordHash: await hashPassword(password),
         fullName,
         firstName: firstName || null,
@@ -81,13 +88,15 @@ export async function POST(request: Request) {
       actorRole: "member",
       category: "member",
       action: "member_registered",
-      description: `Yeni üye kaydı: ${user.username} (${user.fullName}).`,
+      description: `Yeni üye kaydı: ${user.username}${nickname ? ` (rumuz: ${nickname})` : ""} (${user.fullName}).`,
     });
     return {
       user: {
         id: user.id,
         username: user.username,
         fullName: user.fullName,
+        nickname: user.nickname,
+        avatar: normalizeAvatar(user.avatar),
         role: user.role,
         balance: user.balance,
       },

@@ -529,7 +529,7 @@
     animation-delay: 0.36s;
   }
 
-  /* Two-line upward scrolling rules ticker in the header card */
+  /* Two-line paged rules ticker in the header card */
   .info-ticker {
     position: relative;
     height: 2.75rem;
@@ -543,12 +543,11 @@
     font-size: 12px;
     color: rgb(233 207 122 / 0.55);
   }
-  .info-ticker-track {
-    animation: info-ticker-scroll 24s linear infinite;
-    will-change: transform;
+  .info-ticker-page {
+    width: 100%;
   }
-  .info-ticker:hover .info-ticker-track {
-    animation-play-state: paused;
+  .info-ticker-page-cycle {
+    animation: info-ticker-fade 5s ease-in-out both;
   }
   .info-ticker-line {
     display: flex;
@@ -659,12 +658,19 @@
     height: 14px;
   }
 }
-@keyframes info-ticker-scroll {
-  from {
+@keyframes info-ticker-fade {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  8%,
+  92% {
+    opacity: 1;
     transform: translateY(0);
   }
-  to {
-    transform: translateY(-50%);
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
   }
 }
 
