@@ -497,13 +497,30 @@ export type SupportMessageRow = {
   senderRole: "member" | "admin";
   senderUsername: string | null;
   body: string;
+  internal: boolean;
   createdAt: string;
+};
+
+export type SupportMemberInfo = {
+  id: number;
+  username: string;
+  nickname: string | null;
+  avatar: UserAvatar;
+  fullName: string;
+  email: string | null;
+  phone: string;
+  balance: number;
+  status: "active" | "suspended";
+  createdAt: string;
+  lastLoginAt: string | null;
 };
 
 export type SupportThreadRow = {
   id: number;
   userId: number;
   username: string;
+  nickname: string | null;
+  avatar: UserAvatar;
   subject: string;
   status: SupportStatus;
   adminUnread: number;
@@ -521,6 +538,7 @@ export type SupportListResponse = Paged<SupportThreadRow> & {
 export type SupportThreadDetail = {
   thread: SupportThreadRow;
   messages: SupportMessageRow[];
+  member?: SupportMemberInfo | null;
 };
 
 export type MemberSupportData = {

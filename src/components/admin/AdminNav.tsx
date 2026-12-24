@@ -31,7 +31,7 @@ const ITEMS = [
   { href: "/admin/sistem-durumu", label: "Sistem Durumu", icon: Activity },
   { href: "/admin/loglar", label: "Sistem Log Kayıtları", icon: FileText },
   { href: "/admin/ayarlar", label: "Ayarlar", icon: Settings },
-  { href: "/admin/destek", label: "Canlı Destek", icon: Headset },
+  { href: "/support", label: "Canlı Destek", icon: Headset },
 ] as const;
 
 export function AdminNav() {
@@ -64,7 +64,7 @@ export function AdminNav() {
         <ul ref={listRef} className="relative flex gap-1 overflow-x-auto p-2 lg:flex-col lg:p-0">
           {ITEMS.map(({ href, label, icon: Icon }) => {
             const active = href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
-            const badge = href === "/admin/destek" ? unread : href === "/admin/cekim-talepleri" ? pendingWithdrawals : 0;
+            const badge = href === "/support" ? unread : href === "/admin/cekim-talepleri" ? pendingWithdrawals : 0;
             return (
               <li key={href} className="shrink-0">
                 <Link

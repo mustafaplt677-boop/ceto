@@ -16,6 +16,17 @@ type Ambient = { tag: string; tone: Tone; text: string };
 
 const VOICE_KEY = "wt_croupier_voice";
 
+type NativeTts = { speak: (text: string) => void; stop: () => void };
+
+/** Android WebView kabuğundaki yerel TextToSpeech köprüsü (tarayıcıda bulunmaz). */
+function getNativeTts(): NativeTts | null {
+  if (typeof window === "undefined") return null;
+  const candidate = (window as unknown as { AndroidTts?: Partial<NativeTts> }).AndroidTts;
+  return candidate && typeof candidate.speak === "function" && typeof candidate.stop === "function"
+    ? (candidate as NativeTts)
+    : null;
+}
+
 const TONE_TAG: Record<Tone, string> = {
   join: "border-gold/60 bg-gold/10 text-gold",
   open: "border-gold bg-gold text-black",
@@ -224,7 +235,42 @@ export function CroupierAssistant({
   // Turkish speech synthesis for the active notice (when sound is enabled).
   useEffect(() => {
     if (!active || !audible) return;
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+    const nativeTts = getNativeTts();
+    if (nativeTts) {
+      let cancelled = false;
+      let endTimer = 0;
+      const speech = active.text.replace(/#/g, "").replace(/["“”]/g, "");
+      const startTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        try {
+          nativeTts.stop();
+          nativeTts.speak(speech);
+          setVoiceSpeaking(true);
+          endTimer = window.setTimeout(
+            () => {
+              if (!cancelled) setVoiceSpeaking(false);
+            },
+            Math.max(1800, Math.min(12_000, speech.length * 65)),
+          );
+        } catch {
+          setVoiceSpeaking(false);
+        }
+      }, 50);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(startTimer);
+        window.clearTimeout(endTimer);
+        try {
+          nativeTts.stop();
+        } catch {
+          // Ignore native stop errors on unmount.
+        }
+        setVoiceSpeaking(false);
+      };
+    }
+
+    if (!("speechSynthesis" in window)) return;
     let cancelled = false;
     let timer = 0;
     const synth = window.speechSynthesis;
@@ -286,6 +332,11 @@ export function CroupierAssistant({
       // Preference is only remembered when storage is available.
     }
     if (!next) {
+      try {
+        getNativeTts()?.stop();
+      } catch {
+        // Ignore native stop errors.
+      }
       try {
         if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       } catch {

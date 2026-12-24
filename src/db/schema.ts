@@ -421,6 +421,8 @@ export const supportMessages = pgTable(
     senderRole: text("sender_role").$type<"member" | "admin">().notNull(),
     senderId: integer("sender_id").references(() => users.id),
     body: text("body").notNull(),
+    /** Internal notes are visible only in the admin support workspace. */
+    isInternal: boolean("is_internal").notNull().default(false),
     createdAt: tz("created_at").notNull().defaultNow(),
   },
   (t) => [index("support_messages_thread_idx").on(t.threadId, t.id)],
