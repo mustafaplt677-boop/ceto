@@ -68,6 +68,21 @@ export type WinnerEntry = {
   username: string;
   prize: number;
   at: number;
+  /** "full" for a full-hit winner, lucky1..3 for consolation prizes. */
+  place: RoundPayoutPlace;
+};
+
+export type ChatMessageRow = {
+  id: number;
+  userId: number;
+  username: string;
+  body: string;
+  createdAt: string;
+};
+
+export type ChatResponse = {
+  messages: ChatMessageRow[];
+  latestId: number;
 };
 
 export type LastCancelled = {
@@ -90,6 +105,8 @@ export type GameStateResponse = {
   /** Version cursor of the ticket rows in this response; send as `since` for incremental polls. */
   ticketCursor: number;
   winners: WinnerEntry[];
+  /** Total credits paid out as prizes today (Turkey day, full hits + consolation). */
+  todayWon: number;
   lastCancelled: LastCancelled | null;
   me: SessionUser | null;
 };

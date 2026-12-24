@@ -418,6 +418,19 @@ export const supportMessages = pgTable(
   (t) => [index("support_messages_thread_idx").on(t.threadId, t.id)],
 );
 
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: tz("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("chat_messages_created_idx").on(t.id)],
+);
+
 /** Append-only audit trail. Protected against UPDATE/DELETE by database triggers. */
 export const systemLogs = pgTable(
   "system_logs",
