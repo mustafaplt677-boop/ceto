@@ -35,6 +35,6 @@ export function startTicker() {
     } finally {
       busy = false;
     }
-  }, 1_000);
+  }, 3_000);
   globalForTicker.__woltTicker.unref?.();
 }

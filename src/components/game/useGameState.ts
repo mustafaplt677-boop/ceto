@@ -71,7 +71,7 @@ export function useGameState(onDrawn: (result: Celebration, remainingMs: number)
       const version = getVersion();
       const { round: knownRound, since } = cursor.current;
       const sentAt = Date.now();
-      let delay = 1_000;
+      let delay = 2_000;
 
       try {
         const data = await api<GameStateResponse>(`/api/state?round=${knownRound}&since=${since}`);
@@ -127,12 +127,12 @@ export function useGameState(onDrawn: (result: Celebration, remainingMs: number)
         }
       } catch {
         setOffline(true);
-        delay = 2_500;
+        delay = 4_000;
       } finally {
         inFlight = false;
       }
 
-      if (document.hidden) delay = 5_000;
+      if (document.hidden) delay = 10_000;
       if (!stopped) timer = window.setTimeout(poll, again ? 0 : delay);
       again = false;
     }

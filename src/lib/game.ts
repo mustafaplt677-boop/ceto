@@ -29,11 +29,26 @@ function resultRows<T>(raw: unknown): T[] {
   return ((raw as { rows?: T[] }).rows ?? []) as T[];
 }
 
-export async function getSettings(executor: Executor = db) {
+type EngineConfig = typeof settings.$inferSelect;
+let settingsCache: { at: number; value: EngineConfig } | null = null;
+
+/** Drops the short settings cache after an admin update so the next read sees the new row. */
+export function invalidateSettingsCache() {
+  settingsCache = null;
+}
+
+export async function getSettings(executor: Executor = db): Promise<EngineConfig> {
+  if (executor === db && settingsCache && Date.now() - settingsCache.at < 1_000) {
+    return settingsCache.value;
+  }
   const [row] = await executor.select().from(settings).where(eq(settings.id, 1));
-  if (row) return row;
+  if (row) {
+    if (executor === db) settingsCache = { at: Date.now(), value: row };
+    return row;
+  }
   await executor.insert(settings).values({ id: 1 }).onConflictDoNothing();
   const [created] = await executor.select().from(settings).where(eq(settings.id, 1));
+  if (executor === db) settingsCache = { at: Date.now(), value: created };
   return created;
 }
 
@@ -71,8 +86,6 @@ export async function hasJoined(roundId: number, userId: number, executor: Execu
     .limit(1);
   return !!row;
 }
-
-type EngineConfig = Awaited<ReturnType<typeof getSettings>>;
 
 /**
  * Current table capacity of a round. Legacy rounds without a dynamic snapshot keep their stored
@@ -171,17 +184,28 @@ function needsNewRound(round: Round | null, config: EngineConfig, now: Date) {
  */
 const SYNC_INTERVAL_MS = 400;
 let lastSyncAttemptAt = 0;
+type SyncResult = { round: Round | null; config: EngineConfig };
+let lastSyncResult: { at: number; result: SyncResult } | null = null;
 
-export async function syncRounds() {
+/**
+ * Returns the latest round/config observed by the sync so `/api/state` does not have to re-read
+ * them right after the engine has already queried both rows.
+ */
+export async function syncRounds(): Promise<SyncResult | null> {
   // Every polled /api/state request calls this; throttle per server instance so a crowd of
   // clients does not turn into hundreds of engine checks per second.
   const attemptAt = Date.now();
-  if (attemptAt - lastSyncAttemptAt < SYNC_INTERVAL_MS) return;
+  if (attemptAt - lastSyncAttemptAt < SYNC_INTERVAL_MS) return lastSyncResult?.result ?? null;
   lastSyncAttemptAt = attemptAt;
   const [latest, config] = await Promise.all([getLatestRound(), getSettings()]);
-  if (!(await hasWork(latest, config, new Date()))) return;
+  if (!(await hasWork(latest, config, new Date()))) {
+    const result: SyncResult = { round: latest, config };
+    lastSyncResult = { at: attemptAt, result };
+    return result;
+  }
 
   let changed = false;
+  let result: SyncResult = { round: latest, config };
   await db.transaction(async (tx) => {
     // Non-blocking lock: if another request/ticker is already syncing, skip instead of
     // queueing. Blocking here held pool connections and caused "timeout exceeded when
@@ -288,40 +312,47 @@ export async function syncRounds() {
       const resultMs = liveConfig.resultMs;
       // Snapshot the settings so mid-round edits never alter a round already in progress.
       const poolBefore = liveConfig.prizePool;
-      await tx.insert(rounds).values({
-        startedAt: new Date(start),
-        selectionEndsAt: new Date(start + selectionMs),
-        drawAt: new Date(start + selectionMs + waitMs),
-        endsAt: new Date(start + selectionMs + waitMs + resultMs),
-        price: liveConfig.cellPrice,
-        prize: projectedPrize(0, poolBefore, liveConfig.winnerPercentage),
-        minParticipants: liveConfig.minParticipants,
-        capacity: initialCapacity(),
-        baseParticipantCount: liveConfig.baseParticipantCount,
-        boxesPerParticipant: liveConfig.boxesPerParticipant,
-        maxBoxesPerPlayer: liveConfig.maxBoxesPerPlayer,
-        winnerPercentage: liveConfig.winnerPercentage,
-        housePercentage: liveConfig.housePercentage,
-        carryPercentage: liveConfig.carryPercentage,
-        noWinnerHousePercentage: liveConfig.noWinnerHousePercentage,
-        noWinnerCarryPercentage: liveConfig.noWinnerCarryPercentage,
-        poolBefore,
-        extraJoinMs: liveConfig.extraJoinMs,
-        totalAutoBoxes: liveConfig.totalAutoBoxes,
-        boxNumberingMethod: liveConfig.boxNumberingMethod,
-        allowFreeBoxSelection: liveConfig.allowFreeBoxSelection,
-        lucky1Percentage: liveConfig.lucky1Percentage,
-        lucky2Percentage: liveConfig.lucky2Percentage,
-        lucky3Percentage: liveConfig.lucky3Percentage,
-        tieBreakMethod: liveConfig.tieBreakMethod,
-        allowMultiPrize: liveConfig.allowMultiPrize,
-        winnerShareMethod: liveConfig.winnerShareMethod,
-      });
+      const [created] = await tx
+        .insert(rounds)
+        .values({
+          startedAt: new Date(start),
+          selectionEndsAt: new Date(start + selectionMs),
+          drawAt: new Date(start + selectionMs + waitMs),
+          endsAt: new Date(start + selectionMs + waitMs + resultMs),
+          price: liveConfig.cellPrice,
+          prize: projectedPrize(0, poolBefore, liveConfig.winnerPercentage),
+          minParticipants: liveConfig.minParticipants,
+          capacity: initialCapacity(),
+          baseParticipantCount: liveConfig.baseParticipantCount,
+          boxesPerParticipant: liveConfig.boxesPerParticipant,
+          maxBoxesPerPlayer: liveConfig.maxBoxesPerPlayer,
+          winnerPercentage: liveConfig.winnerPercentage,
+          housePercentage: liveConfig.housePercentage,
+          carryPercentage: liveConfig.carryPercentage,
+          noWinnerHousePercentage: liveConfig.noWinnerHousePercentage,
+          noWinnerCarryPercentage: liveConfig.noWinnerCarryPercentage,
+          poolBefore,
+          extraJoinMs: liveConfig.extraJoinMs,
+          totalAutoBoxes: liveConfig.totalAutoBoxes,
+          boxNumberingMethod: liveConfig.boxNumberingMethod,
+          allowFreeBoxSelection: liveConfig.allowFreeBoxSelection,
+          lucky1Percentage: liveConfig.lucky1Percentage,
+          lucky2Percentage: liveConfig.lucky2Percentage,
+          lucky3Percentage: liveConfig.lucky3Percentage,
+          tieBreakMethod: liveConfig.tieBreakMethod,
+          allowMultiPrize: liveConfig.allowMultiPrize,
+          winnerShareMethod: liveConfig.winnerShareMethod,
+        })
+        .returning();
+      if (created) active = created;
       changed = true;
     }
+    result = { round: active, config: liveConfig };
   });
 
+  lastSyncResult = { at: attemptAt, result };
   if (changed) await broadcast("game", "refresh", {});
+  return result;
 }
 
 /**

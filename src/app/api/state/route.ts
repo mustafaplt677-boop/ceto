@@ -1,17 +1,9 @@
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { roundDistributions, rounds, transactions, users } from "@/db/schema";
+import { roundDistributions, transactions, users } from "@/db/schema";
 import { handle } from "@/lib/api";
 import { getSessionUser } from "@/lib/auth";
-import {
-  countParticipants,
-  getActiveInfoRules,
-  getLatestRound,
-  getSettings,
-  hasJoined,
-  roundCapacityFor,
-  syncRounds,
-} from "@/lib/game";
+import { getLatestRound, getSettings, roundCapacityFor, syncRounds } from "@/lib/game";
 import { projectedPrize } from "@/lib/distribution";
 import type {
   GameStateResponse,
@@ -36,6 +28,16 @@ type DistributionRow = {
   lucky3Payout: number;
 };
 
+type FeedRow = {
+  rules: { id: number; text: string }[] | null;
+  cancelled: { id: number; cancelledAt: number | null; minParticipants: number } | null;
+  tickets: [number, number, string][] | null;
+  cursor: string | number | null;
+  winners: { roundId: number; cell: number | null; username: string; prize: number; drawnAt: number | null }[] | null;
+  participants: number | null;
+  joined: boolean | null;
+};
+
 const PLACE_ORDER: Record<RoundPayoutPlace, number> = { full: 0, lucky1: 1, lucky2: 2, lucky3: 3 };
 
 function isPayoutPlace(place: string): place is RoundPayoutPlace {
@@ -53,63 +55,27 @@ function resultRows<T>(raw: unknown): T[] {
  */
 export async function GET(request: Request) {
   return handle(async () => {
-    const params = new URL(request.url).searchParams;
+    const params = new URL(request).searchParams;
     const knownRound = Number(params.get("round")) || 0;
     const since = Number(params.get("since")) || 0;
 
     // Engine hiccups (lock contention, a cancelled tick) must not take the state feed down;
     // the next poll or the ticker retries, and reads below still report the current round.
     // The session lookup runs alongside the (throttled) engine sync to save a round trip.
-    const [me] = await Promise.all([
+    const [me, synced] = await Promise.all([
       getSessionUser(),
       syncRounds().catch((error) => {
         console.error("[state] syncRounds failed:", error);
+        return null;
       }),
     ]);
-    const [config, round, rules, cancelledRows] = await Promise.all([
-      getSettings(),
-      getLatestRound(),
-      getActiveInfoRules(),
-      db
-        .select({ id: rounds.id, cancelledAt: rounds.cancelledAt, minParticipants: rounds.minParticipants })
-        .from(rounds)
-        .where(eq(rounds.status, "cancelled"))
-        .orderBy(desc(rounds.id))
-        .limit(1),
-    ]);
+    const [config, round] = synced
+      ? ([synced.config, synced.round] as const)
+      : await Promise.all([getSettings(), getLatestRound()]);
     const full = !round || round.id !== knownRound;
+    const roundId = round?.id ?? null;
+    const meId = me && me.role === "member" ? me.id : null;
 
-    // One ticket row holds all squares of a player (`cells`), legacy rows keep `cell`.
-    // `since` is the ticket version cursor, so only changed rows are sent on incremental polls.
-    // Rows and the cursor are read in one statement so a purchase committing between two
-    // queries can never be skipped by a cursor that already passed its version.
-    type TicketFeed = { tickets: [number, number, string][] | null; cursor: string | number | null };
-    const feed = round
-      ? resultRows<TicketFeed>(
-          await db.execute(sql`
-            select
-              coalesce(
-                json_agg(json_build_array(t.id, c.cell, u.username) order by t.id, c.cell)
-                  filter (where t.id is not null),
-                '[]'::json
-              ) as tickets,
-              (select coalesce(max(version), 0)::bigint from public.tickets where round_id = ${round.id}) as cursor
-            from public.tickets t
-            join public.users u on u.id = t.user_id
-            cross join lateral unnest(case when cardinality(t.cells) > 0 then t.cells else array[t.cell] end) as c(cell)
-            where t.round_id = ${round.id}
-              and c.cell is not null
-              ${full ? sql`` : sql`and t.version > ${since}`}
-          `),
-        )[0]
-      : undefined;
-    const sold: [number, number, string][] = (feed?.tickets ?? []).map(([id, cell, username]) => [
-      Number(id),
-      Number(cell),
-      String(username),
-    ]);
-    const maxVersion = Number(feed?.cursor ?? 0);
-    const ticketCursor = round ? (full ? maxVersion : Math.max(since, maxVersion)) : since;
     const distributionQuery: Promise<DistributionRow | null> =
       round?.status === "drawn"
         ? db
@@ -131,30 +97,77 @@ export async function GET(request: Request) {
             .limit(1)
             .then((rows) => rows[0] ?? null)
         : Promise.resolve(null);
-    const [winners, participants, joined, distribution] = await Promise.all([
-      db
-        .select({
-          roundId: rounds.id,
-          cell: rounds.winningCell,
-          username: users.username,
-          prize: rounds.prize,
-          drawnAt: rounds.drawnAt,
-        })
-        .from(rounds)
-        .innerJoin(users, eq(users.id, rounds.winnerUserId))
-        .leftJoin(roundDistributions, eq(roundDistributions.roundId, rounds.id))
-        .where(
-          and(
-            isNotNull(rounds.winnerUserId),
-            or(eq(roundDistributions.outcome, "winner"), isNull(roundDistributions.id)),
-          ),
-        )
-        .orderBy(desc(rounds.id))
-        .limit(6),
-      round ? countParticipants(round.id) : Promise.resolve(0),
-      round && me && me.role === "member" ? hasJoined(round.id, me.id) : Promise.resolve(false),
+
+    // One read for the items every poll needs. Tickets use the ticket version cursor, so an
+    // incremental poll only ships changed rows, and squaring/locking happens in one index scan.
+    const [feedRaw, distribution] = await Promise.all([
+      db.execute(sql`
+        select
+          (select coalesce(json_agg(json_build_object('id', r.id, 'text', r.text) order by r.sort_order, r.id), '[]'::json)
+             from public.info_rules r
+            where r.is_active = true) as rules,
+          (select json_build_object(
+              'id', rn.id,
+              'cancelledAt', (extract(epoch from rn.cancelled_at) * 1000)::bigint,
+              'minParticipants', rn.min_participants
+            )
+             from public.rounds rn
+            where rn.status = 'cancelled'
+            order by rn.id desc
+            limit 1) as cancelled,
+          (select coalesce(
+              json_agg(json_build_array(t.id, c.cell, u.username) order by t.id, c.cell)
+                filter (where t.id is not null),
+              '[]'::json)
+             from public.tickets t
+             join public.users u on u.id = t.user_id
+             cross join lateral unnest(case when cardinality(t.cells) > 0 then t.cells else array[t.cell] end) as c(cell)
+            where t.round_id = ${roundId}
+              and c.cell is not null
+              ${full ? sql`` : sql`and t.version > ${since}`}) as tickets,
+          (select coalesce(max(version), 0)::bigint from public.tickets where round_id = ${roundId}) as cursor,
+          (select coalesce(
+              json_agg(
+                json_build_object(
+                  'roundId', w."roundId",
+                  'cell', w.cell,
+                  'username', w.username,
+                  'prize', w.prize,
+                  'drawnAt', (extract(epoch from w."drawnAt") * 1000)::bigint
+                ) order by w."roundId" desc
+              ),
+              '[]'::json)
+             from (
+               select r.id as "roundId", r.winning_cell as cell, u.username, r.prize, r.drawn_at as "drawnAt"
+                 from public.rounds r
+                 join public.users u on u.id = r.winner_user_id
+                 left join public.round_distributions rd on rd.round_id = r.id
+                where r.winner_user_id is not null
+                  and (rd.outcome = 'winner' or rd.id is null)
+                order by r.id desc
+                limit 6
+             ) w) as winners,
+          (select count(distinct rp.user_id)::int
+             from public.round_participants rp
+            where rp.round_id = ${roundId}) as participants,
+          ${meId !== null
+            ? sql`exists (select 1 from public.round_participants rp where rp.round_id = ${roundId} and rp.user_id = ${meId})`
+            : sql`false`} as joined
+      `),
       distributionQuery,
     ]);
+    const feed = resultRows<FeedRow>(feedRaw)[0];
+    const rules = feed?.rules ?? [];
+    const cancelled = feed?.cancelled ?? null;
+    const sold: [number, number, string][] = (feed?.tickets ?? []).map(([id, cell, username]) => [
+      Number(id),
+      Number(cell),
+      String(username),
+    ]);
+    const maxVersion = Number(feed?.cursor ?? 0);
+    const ticketCursor = round ? (full ? maxVersion : Math.max(since, maxVersion)) : since;
+    const participants = Number(feed?.participants ?? 0);
+    const joined = me && me.role === "member" ? !!feed?.joined : false;
 
     let winnerName: string | null = null;
     let winnerPrize: number | null = null;
@@ -229,7 +242,6 @@ export async function GET(request: Request) {
       }
     }
 
-    const cancelled = cancelledRows[0];
     // Open rounds show the payout they would pay if drawn right now; drawn rounds carry the
     // actual payout stored in rounds.prize (per-user payout for the displayed winner).
     // Consolation rounds show the total distributed to lucky players.
@@ -278,19 +290,19 @@ export async function GET(request: Request) {
       full,
       tickets: sold,
       ticketCursor,
-      winners: winners.map((w) => ({
-        roundId: w.roundId,
-        cell: w.cell ?? 0,
-        username: w.username,
-        prize: w.prize,
-        at: w.drawnAt?.getTime() ?? 0,
+      winners: (feed?.winners ?? []).map((w) => ({
+        roundId: Number(w.roundId),
+        cell: Number(w.cell ?? 0),
+        username: String(w.username),
+        prize: Number(w.prize ?? 0),
+        at: w.drawnAt !== null && w.drawnAt !== undefined ? Number(w.drawnAt) : 0,
       })),
       lastCancelled:
-        cancelled?.cancelledAt
+        cancelled?.cancelledAt !== null && cancelled?.cancelledAt !== undefined
           ? {
-              roundId: cancelled.id,
-              at: cancelled.cancelledAt.getTime(),
-              minParticipants: cancelled.minParticipants,
+              roundId: Number(cancelled.id),
+              at: Number(cancelled.cancelledAt),
+              minParticipants: Number(cancelled.minParticipants),
             }
           : null,
       me,

@@ -4,6 +4,27 @@ import { CLIENT_HEADER } from "./constants";
 import { ApiError } from "./errors";
 import { logEvent } from "./logs";
 
+function describeError(error: unknown): string {
+  const parts: string[] = [];
+  const seen = new Set<unknown>();
+  const collect = (value: unknown, depth: number) => {
+    if (!value || typeof value !== "object" || depth > 3 || seen.has(value)) return;
+    seen.add(value);
+    const record = value as { message?: unknown; cause?: unknown; errors?: unknown };
+    if (typeof record.message === "string" && record.message) parts.push(record.message);
+    if (Array.isArray(record.errors)) for (const item of record.errors) collect(item, depth + 1);
+    collect(record.cause, depth + 1);
+  };
+  collect(error, 0);
+  return parts.join(" | ");
+}
+
+function isDatabaseUnavailable(error: unknown): boolean {
+  return /timeout exceeded when trying to connect|timeout expired|Connection terminated|ECONNRESET|ECONNREFUSED|ENOTFOUND|too many clients|remaining connection slots/i.test(
+    describeError(error),
+  );
+}
+
 /** Wraps a route handler: JSON responses, user-safe errors, no caching. */
 export async function handle(fn: () => Promise<unknown>) {
   try {
@@ -16,12 +37,16 @@ export async function handle(fn: () => Promise<unknown>) {
       return Response.json({ error: error.message }, { status: error.status });
     }
     console.error(error);
-    await logEvent({
-      actorRole: "system",
-      category: "error",
-      action: "api_error",
-      description: error instanceof Error ? error.message : String(error),
-    });
+    // While the pool is unreachable, trying to write the error row only adds another timeout
+    // to every failing request. The original error is still logged to the runtime console.
+    if (!isDatabaseUnavailable(error)) {
+      await logEvent({
+        actorRole: "system",
+        category: "error",
+        action: "api_error",
+        description: error instanceof Error ? error.message : String(error),
+      });
+    }
     return Response.json({ error: "Beklenmeyen bir hata oluştu." }, { status: 500 });
   }
 }

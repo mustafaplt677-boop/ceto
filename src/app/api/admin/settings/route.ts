@@ -15,7 +15,7 @@ import {
   WITHDRAW_MODES,
 } from "@/lib/constants";
 import { ApiError } from "@/lib/errors";
-import { getLatestRound, getSettings, syncRounds } from "@/lib/game";
+import { getLatestRound, getSettings, invalidateSettingsCache, syncRounds } from "@/lib/game";
 import { logEvent } from "@/lib/logs";
 import { broadcast } from "@/lib/realtime";
 import type { SettingsData } from "@/lib/types";
@@ -297,6 +297,7 @@ export async function POST(request: Request) {
       .update(settings)
       .set({ ...changes, updatedAt: new Date() })
       .where(eq(settings.id, 1));
+    invalidateSettingsCache();
 
     if (runningChange !== null) {
       await logEvent({
