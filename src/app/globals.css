@@ -547,7 +547,7 @@
     width: 100%;
   }
   .info-ticker-page-cycle {
-    animation: info-ticker-fade 5s ease-in-out both;
+    animation: info-ticker-fade 0.45s ease-out both;
   }
   .info-ticker-line {
     display: flex;
@@ -659,18 +659,13 @@
   }
 }
 @keyframes info-ticker-fade {
-  0% {
+  from {
     opacity: 0;
     transform: translateY(6px);
   }
-  8%,
-  92% {
+  to {
     opacity: 1;
     transform: translateY(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-6px);
   }
 }
 
