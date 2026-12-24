@@ -55,7 +55,7 @@ function resultRows<T>(raw: unknown): T[] {
  */
 export async function GET(request: Request) {
   return handle(async () => {
-    const params = new URL(request).searchParams;
+    const params = new URL(request.url).searchParams;
     const knownRound = Number(params.get("round")) || 0;
     const since = Number(params.get("since")) || 0;
 
