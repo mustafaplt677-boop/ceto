@@ -8,6 +8,7 @@ import { phaseAt } from "@/lib/constants";
 import { formatNumber } from "@/lib/format";
 import { consolationPayouts, consolationSpeech, consolationTotalFor } from "@/lib/payouts";
 import type { LastCancelled, RoundView, SessionUser } from "@/lib/types";
+import { InfoTicker } from "./InfoTicker";
 
 type Tone = "join" | "open" | "rival" | "warn" | "info" | "result" | "win";
 type Notice = { id: number; tag: string; tone: Tone; text: string };
@@ -75,6 +76,8 @@ type Props = {
   canSelect: boolean;
   /** Site-wide sound switch from Back Office > Ayarlar; when false the assistant stays silent. */
   voiceAllowed: boolean;
+  rules: string[];
+  infoUrl: string;
   onJoin: () => void;
   onOpenBoard: () => void;
   onFocusBoard: () => void;
@@ -116,6 +119,8 @@ export function CroupierAssistant({
   selectionOpen,
   canSelect,
   voiceAllowed,
+  rules,
+  infoUrl,
   onJoin,
   onOpenBoard,
   onFocusBoard,
@@ -685,6 +690,10 @@ export function CroupierAssistant({
             >
               {audible ? <Volume2 size={14} aria-hidden /> : <VolumeX size={14} aria-hidden />}
             </button>
+          </div>
+
+          <div className="mt-2 rounded-md border border-line/60 bg-black/55 px-2.5 py-1.5">
+            <InfoTicker rules={rules} infoUrl={infoUrl} />
           </div>
 
           <div className="mt-2 flex flex-wrap items-start gap-2">

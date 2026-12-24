@@ -528,6 +528,44 @@
   .croupier-waves i:nth-child(4) {
     animation-delay: 0.36s;
   }
+
+  /* Two-line upward scrolling rules ticker in the header card */
+  .info-ticker {
+    position: relative;
+    height: 2.75rem;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
+  }
+  .info-ticker-empty {
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+    color: rgb(233 207 122 / 0.55);
+  }
+  .info-ticker-track {
+    animation: info-ticker-scroll 24s linear infinite;
+    will-change: transform;
+  }
+  .info-ticker:hover .info-ticker-track {
+    animation-play-state: paused;
+  }
+  .info-ticker-line {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 1.375rem;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.375rem;
+    color: rgb(233 207 122 / 0.92);
+  }
+  .info-ticker-bullet {
+    width: 5px;
+    height: 5px;
+    flex-shrink: 0;
+    background: var(--color-gold);
+  }
 }
 
 @keyframes cell-pending {
@@ -619,6 +657,14 @@
   }
   50% {
     height: 14px;
+  }
+}
+@keyframes info-ticker-scroll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
   }
 }
 

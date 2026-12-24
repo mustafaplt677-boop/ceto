@@ -18,7 +18,7 @@ export type Celebration = {
 
 type Snapshot = Pick<
   GameStateResponse,
-  "running" | "infoUrl" | "rules" | "maintenance" | "assistant" | "round" | "winners" | "lastCancelled"
+  "running" | "infoUrl" | "rules" | "maintenance" | "assistant" | "round" | "winners" | "todayWon" | "lastCancelled"
 >;
 
 /** Current server time, re-read every `step` milliseconds. */
@@ -99,6 +99,7 @@ export function useGameState(onDrawn: (result: Celebration, remainingMs: number)
           assistant: data.assistant,
           round: data.round,
           winners: data.winners,
+          todayWon: data.todayWon ?? 0,
           lastCancelled: data.lastCancelled,
         });
         syncMe(data.me, version);

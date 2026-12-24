@@ -33,15 +33,20 @@ type FeedRow = {
   cancelled: { id: number; cancelledAt: number | null; minParticipants: number } | null;
   tickets: [number, number, string][] | null;
   cursor: string | number | null;
-  winners: { roundId: number; cell: number | null; username: string; prize: number; drawnAt: number | null }[] | null;
+  winners: { roundId: number; cell: number | null; username: string; prize: number; place: string | null; at: number | null }[] | null;
   participants: number | null;
   joined: boolean | null;
+  todayTotal: string | number | null;
 };
 
 const PLACE_ORDER: Record<RoundPayoutPlace, number> = { full: 0, lucky1: 1, lucky2: 2, lucky3: 3 };
 
-function isPayoutPlace(place: string): place is RoundPayoutPlace {
+function isPayoutPlace(place: unknown): place is RoundPayoutPlace {
   return place === "full" || place === "lucky1" || place === "lucky2" || place === "lucky3";
+}
+
+function payoutPlace(value: unknown): RoundPayoutPlace {
+  return isPayoutPlace(value) ? value : "full";
 }
 
 function resultRows<T>(raw: unknown): T[] {
@@ -98,10 +103,80 @@ export async function GET(request: Request) {
             .then((rows) => rows[0] ?? null)
         : Promise.resolve(null);
 
+    // Turkey has no DST, so the local day starts 3 hours before UTC midnight.
+    const turkeyNow = new Date(Date.now() + 3 * 3_600_000);
+    const todayStart = new Date(
+      Date.UTC(turkeyNow.getUTCFullYear(), turkeyNow.getUTCMonth(), turkeyNow.getUTCDate()) - 3 * 3_600_000,
+    );
+
     // One read for the items every poll needs. Tickets use the ticket version cursor, so an
     // incremental poll only ships changed rows, and squaring/locking happens in one index scan.
+    // Payout lines expand round_distributions.payouts (with a legacy fallback) so consolation
+    // prizes appear next to full-hit winners in the "Son Kazananlar" feed.
     const [feedRaw, distribution] = await Promise.all([
       db.execute(sql`
+        with recent_rounds as (
+          select *
+            from public.rounds
+           where status = 'drawn'
+           order by id desc
+           limit 150
+        ),
+        payout_rows as (
+          select
+            r.id as round_id,
+            coalesce(nullif(p_element->>'userId', '')::int, r.winner_user_id) as user_id,
+            coalesce(nullif(p_element->>'username', ''), u.username) as username,
+            coalesce(nullif(p_element->>'cell', '')::int, 0) as cell,
+            coalesce(nullif(p_element->>'amount', '')::int, 0) as prize,
+            coalesce(nullif(p_element->>'place', ''), 'full') as place,
+            r.drawn_at,
+            r.ends_at
+          from recent_rounds r
+          join public.round_distributions rd on rd.round_id = r.id
+          cross join lateral jsonb_array_elements(
+            case when jsonb_typeof(rd.payouts) = 'array' then rd.payouts else '[]'::jsonb end
+          ) as p_element
+          left join public.users u on u.id = nullif(p_element->>'userId', '')::int
+          where jsonb_array_length(
+            case when jsonb_typeof(rd.payouts) = 'array' then rd.payouts else '[]'::jsonb end
+          ) > 0
+
+          union all
+
+          select
+            r.id,
+            fb.user_id,
+            u.username,
+            fb.cell,
+            fb.amount,
+            fb.place,
+            r.drawn_at,
+            r.ends_at
+          from recent_rounds r
+          left join public.round_distributions rd on rd.round_id = r.id
+          cross join lateral (
+            values
+              (
+                (case when rd.outcome = 'consolation' then 'lucky1' else 'full' end)::text,
+                case when rd.outcome = 'consolation' then rd.lucky1_user_id else r.winner_user_id end,
+                case when rd.outcome = 'consolation' then rd.lucky1_cell else coalesce(r.winning_cell, 0) end,
+                case when rd.outcome = 'consolation' then rd.lucky1_payout else coalesce(nullif(rd.winner_payout, 0), r.prize, 0) end
+              ),
+              ('lucky2'::text, rd.lucky2_user_id, rd.lucky2_cell, rd.lucky2_payout),
+              ('lucky3'::text, rd.lucky3_user_id, rd.lucky3_cell, rd.lucky3_payout)
+          ) as fb(place, user_id, cell, amount)
+          join public.users u on u.id = fb.user_id
+          where fb.user_id is not null
+            and fb.amount > 0
+            and (
+              rd.id is null
+              or rd.payouts is null
+              or jsonb_array_length(
+                case when jsonb_typeof(rd.payouts) = 'array' then rd.payouts else '[]'::jsonb end
+              ) = 0
+            )
+        )
         select
           (select coalesce(json_agg(json_build_object('id', r.id, 'text', r.text) order by r.sort_order, r.id), '[]'::json)
              from public.info_rules r
@@ -129,24 +204,33 @@ export async function GET(request: Request) {
           (select coalesce(
               json_agg(
                 json_build_object(
-                  'roundId', w."roundId",
+                  'roundId', w.round_id,
                   'cell', w.cell,
                   'username', w.username,
                   'prize', w.prize,
-                  'drawnAt', (extract(epoch from w."drawnAt") * 1000)::bigint
-                ) order by w."roundId" desc
+                  'place', w.place,
+                  'at', w.won_at
+                ) order by w.won_at desc, w.round_id desc,
+                  case w.place when 'full' then 0 when 'lucky1' then 1 when 'lucky2' then 2 when 'lucky3' then 3 else 4 end,
+                  w.cell asc
               ),
               '[]'::json)
              from (
-               select r.id as "roundId", r.winning_cell as cell, u.username, r.prize, r.drawn_at as "drawnAt"
-                 from public.rounds r
-                 join public.users u on u.id = r.winner_user_id
-                 left join public.round_distributions rd on rd.round_id = r.id
-                where r.winner_user_id is not null
-                  and (rd.outcome = 'winner' or rd.id is null)
-                order by r.id desc
-                limit 6
+               select
+                 p.round_id, p.cell, p.username, p.prize, p.place,
+                 coalesce(extract(epoch from coalesce(p.drawn_at, p.ends_at)) * 1000, 0)::bigint as won_at
+               from payout_rows p
+               where p.username is not null
+                 and p.prize > 0
+               order by coalesce(p.drawn_at, p.ends_at) desc, p.round_id desc,
+                 case p.place when 'full' then 0 when 'lucky1' then 1 when 'lucky2' then 2 when 'lucky3' then 3 else 4 end,
+                 p.cell asc
+               limit 12
              ) w) as winners,
+          (select coalesce(sum(tx.amount), 0)::bigint
+             from public.transactions tx
+            where tx.type = 'prize'
+              and tx.created_at >= ${todayStart}) as today_total,
           (select count(distinct rp.user_id)::int
              from public.round_participants rp
             where rp.round_id = ${roundId}) as participants,
@@ -295,8 +379,10 @@ export async function GET(request: Request) {
         cell: Number(w.cell ?? 0),
         username: String(w.username),
         prize: Number(w.prize ?? 0),
-        at: w.drawnAt !== null && w.drawnAt !== undefined ? Number(w.drawnAt) : 0,
+        place: payoutPlace(w.place),
+        at: w.at !== null && w.at !== undefined ? Number(w.at) : 0,
       })),
+      todayWon: Number(feed?.todayTotal ?? 0),
       lastCancelled:
         cancelled?.cancelledAt !== null && cancelled?.cancelledAt !== undefined
           ? {

@@ -1,46 +1,24 @@
 "use client";
 
-import { ExternalLink, Info, Trophy } from "lucide-react";
-import type { WinnerEntry } from "@/lib/types";
+import { Trophy } from "lucide-react";
+import { formatNumber } from "@/lib/format";
+import { PAYOUT_PLACE_LABELS } from "@/lib/payouts";
+import type { SessionUser, WinnerEntry } from "@/lib/types";
+import { ChatPanel } from "./ChatPanel";
 
 export function InfoPanel({
-  infoUrl,
-  rules,
   myCells,
   winners,
-  loggedIn,
+  todayWon,
+  me,
 }: {
-  infoUrl: string;
-  rules: string[];
   myCells: number[];
   winners: WinnerEntry[];
-  loggedIn: boolean;
+  todayWon: number;
+  me: SessionUser | null;
 }) {
   return (
     <div className="space-y-4">
-      <section className="panel p-4">
-        <h2 className="flex items-center gap-2 font-display text-lg font-bold text-gold">
-          <Info size={18} aria-hidden /> Bilgilendirme
-        </h2>
-        {rules.length ? (
-          <ul className="mt-3 space-y-2 text-[13px] leading-snug text-ink/85">
-            {rules.map((rule, index) => (
-              <li key={`${index}-${rule}`} className="flex gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-gold" aria-hidden />
-                {rule}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-3 text-sm text-ink/55">Henüz bilgilendirme kuralı eklenmedi.</p>
-        )}
-        {infoUrl && (
-          <a href={infoUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline mt-4 w-full">
-            Detaylı Bilgilendirme <ExternalLink size={14} />
-          </a>
-        )}
-      </section>
-
       <section className="panel p-4">
         <h2 className="eyebrow flex justify-between">
           <span>Bu eldeki karelerim</span>
@@ -56,25 +34,54 @@ export function InfoPanel({
           </div>
         ) : (
           <p className="mt-2 text-sm text-ink/55">
-            {loggedIn ? "Henüz kare almadınız." : "Karelerinizi görmek için giriş yapın."}
+            {me ? "Henüz kare almadınız." : "Karelerinizi görmek için giriş yapın."}
           </p>
         )}
       </section>
 
+      {me?.role === "member" && <ChatPanel me={me} />}
+
       <section className="panel p-4">
-        <h2 className="eyebrow flex items-center gap-1.5">
-          <Trophy size={13} aria-hidden /> Son Kazananlar
-        </h2>
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="eyebrow flex items-center gap-1.5">
+            <Trophy size={13} aria-hidden /> Son Kazananlar
+          </h2>
+          <span
+            className="shrink-0 rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[10px] font-extrabold text-gold tabular-nums"
+            title="Bugün toplam kazanılan kredi"
+          >
+            Bugün: {formatNumber(todayWon)} kredi
+          </span>
+        </div>
         {winners.length ? (
           <ul className="mt-2 divide-y divide-line/50 text-sm">
-            {winners.map((w) => (
-              <li key={w.roundId} className="flex items-center justify-between gap-2 py-1.5">
-                <span className="truncate font-bold text-gold">{w.username}</span>
-                <span className="shrink-0 text-xs text-ink/60 tabular-nums">
-                  El #{w.roundId} · Kare <span className="font-bold text-alert">{w.cell}</span>
-                </span>
-              </li>
-            ))}
+            {winners.map((w, index) => {
+              const consolation = w.place !== "full";
+              return (
+                <li key={`${w.roundId}-${w.place}-${w.username}-${w.cell}-${index}`} className="py-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-bold text-gold">{w.username}</span>
+                    <span className="shrink-0 text-xs font-extrabold text-gold tabular-nums">
+                      +{formatNumber(w.prize)} kredi
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px]">
+                    <span className={`font-bold ${consolation ? "text-ink/65" : "text-gold"}`}>
+                      {consolation ? `Teselli · ${PAYOUT_PLACE_LABELS[w.place]}` : "Tam İsabet"}
+                    </span>
+                    <span className="shrink-0 text-ink/60 tabular-nums">
+                      El #{w.roundId}
+                      {w.cell > 0 && (
+                        <>
+                          {" · Kare "}
+                          <span className="font-bold text-alert">{w.cell}</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="mt-2 text-sm text-ink/55">Henüz kazanan yok.</p>

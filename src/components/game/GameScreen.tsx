@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Grid3x3, Shuffle, UserRound, Users, X } from "lucide-react";
+import { Check, Grid3x3, Megaphone, Shuffle, UserRound, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession, useToast } from "@/components/providers";
 import { FOCUS_LOGIN_EVENT } from "@/components/TopBar";
@@ -18,6 +18,7 @@ import { Board } from "./Board";
 import { Countdown } from "./Countdown";
 import { CroupierAssistant } from "./CroupierAssistant";
 import { InfoPanel } from "./InfoPanel";
+import { InfoTicker } from "./InfoTicker";
 import { useGameState, useServerClock, type Celebration } from "./useGameState";
 import { WinnerOverlay } from "./WinnerOverlay";
 
@@ -356,12 +357,25 @@ export function GameScreen() {
           selectionOpen={selectionOpen}
           canSelect={canSelect}
           voiceAllowed={assistant.voice}
+          rules={snapshot?.rules ?? []}
+          infoUrl={snapshot?.infoUrl ?? ""}
           onJoin={joinGame}
           onOpenBoard={() => setFullView(true)}
           onFocusBoard={() =>
             document.getElementById("oyun-tablosu")?.scrollIntoView({ behavior: "smooth", block: "start" })
           }
         />
+      )}
+      {assistant.hidden && (
+        <section aria-label="Bilgilendirme" className="croupier-card panel mb-4 p-3 sm:p-4">
+          <div className="flex items-center gap-2">
+            <Megaphone size={14} className="shrink-0 text-gold" aria-hidden />
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-gold">Bilgilendirme</span>
+          </div>
+          <div className="mt-2 rounded-md border border-line/60 bg-black/55 px-2.5 py-1.5">
+            <InfoTicker rules={snapshot?.rules ?? []} infoUrl={snapshot?.infoUrl ?? ""} />
+          </div>
+        </section>
       )}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
@@ -504,11 +518,10 @@ export function GameScreen() {
 
         <aside>
           <InfoPanel
-            infoUrl={snapshot?.infoUrl ?? ""}
-            rules={snapshot?.rules ?? []}
             myCells={myCells}
             winners={snapshot?.winners ?? []}
-            loggedIn={!!me}
+            todayWon={snapshot?.todayWon ?? 0}
+            me={me}
           />
         </aside>
       </div>
