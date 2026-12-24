@@ -72,17 +72,46 @@ export type WinnerEntry = {
   place: RoundPayoutPlace;
 };
 
+export type ChatAudience = "all" | "direct" | "group";
+
 export type ChatMessageRow = {
   id: number;
   userId: number;
   username: string;
   body: string;
   createdAt: string;
+  audience: ChatAudience;
+  groupId: number | null;
+  groupName: string | null;
+  /** Usernames of selected recipients for direct messages. */
+  recipients: string[];
 };
 
 export type ChatResponse = {
   messages: ChatMessageRow[];
   latestId: number;
+  /** True while the chat migration has not been applied to the database. */
+  setupRequired?: boolean;
+};
+
+export type ChatUserOption = {
+  id: number;
+  username: string;
+  active: boolean;
+  favorite: boolean;
+};
+
+export type ChatGroupOption = {
+  id: number;
+  name: string;
+  ownerId: number;
+  members: { id: number; username: string }[];
+};
+
+export type ChatContacts = {
+  users: ChatUserOption[];
+  groups: ChatGroupOption[];
+  setupRequired?: boolean;
 };
 
 export type LastCancelled = {

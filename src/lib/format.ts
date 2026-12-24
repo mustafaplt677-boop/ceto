@@ -51,6 +51,15 @@ export function formatPhone(phone: string) {
   return match ? `0 (${match[1]}) ${match[2]} ${match[3]} ${match[4]}` : phone;
 }
 
+/** "mustafa" -> "mu***a"; short usernames keep only the first letter visible. */
+export function maskUsername(username: string) {
+  const chars = Array.from(username.trim());
+  if (chars.length === 0) return "***";
+  if (chars.length <= 2) return `${chars[0]}${"*".repeat(chars.length - 1)}`;
+  if (chars.length === 3) return `${chars[0]}${"*".repeat(2)}`;
+  return `${chars.slice(0, 2).join("")}${"*".repeat(chars.length - 3)}${chars[chars.length - 1]}`;
+}
+
 /** Formats a YYYY-MM-DD date value as DD.MM.YYYY. */
 export function formatBirthDate(value: string | null | undefined) {
   if (!value) return "—";

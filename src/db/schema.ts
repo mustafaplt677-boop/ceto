@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -418,6 +419,19 @@ export const supportMessages = pgTable(
   (t) => [index("support_messages_thread_idx").on(t.threadId, t.id)],
 );
 
+export const chatGroups = pgTable(
+  "chat_groups",
+  {
+    id: serial("id").primaryKey(),
+    ownerId: integer("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: tz("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("chat_groups_owner_idx").on(t.ownerId)],
+);
+
 export const chatMessages = pgTable(
   "chat_messages",
   {
@@ -426,10 +440,68 @@ export const chatMessages = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     body: text("body").notNull(),
+    audience: text("audience").$type<"all" | "direct" | "group">().notNull().default("all"),
+    groupId: integer("group_id").references(() => chatGroups.id, { onDelete: "cascade" }),
     createdAt: tz("created_at").notNull().defaultNow(),
   },
-  (t) => [index("chat_messages_created_idx").on(t.id)],
+  (t) => [
+    index("chat_messages_created_idx").on(t.id),
+    index("chat_messages_group_idx").on(t.groupId),
+  ],
 );
+
+export const chatMessageRecipients = pgTable(
+  "chat_message_recipients",
+  {
+    messageId: integer("message_id")
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: "cascade" }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.messageId, t.userId] }),
+    index("chat_message_recipients_user_idx").on(t.userId),
+  ],
+);
+
+export const chatGroupMembers = pgTable(
+  "chat_group_members",
+  {
+    groupId: integer("group_id")
+      .notNull()
+      .references(() => chatGroups.id, { onDelete: "cascade" }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.userId] }),
+    index("chat_group_members_user_idx").on(t.userId),
+  ],
+);
+
+export const chatFavorites = pgTable(
+  "chat_favorites",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    favoriteUserId: integer("favorite_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: tz("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.favoriteUserId] })],
+);
+
+export const chatPresence = pgTable("chat_presence", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  lastSeenAt: tz("last_seen_at").notNull().defaultNow(),
+});
 
 /** Append-only audit trail. Protected against UPDATE/DELETE by database triggers. */
 export const systemLogs = pgTable(
