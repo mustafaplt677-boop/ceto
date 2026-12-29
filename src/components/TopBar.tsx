@@ -34,10 +34,10 @@ export const FOCUS_LOGIN_EVENT = "wt:focus-login";
 
 const HOME_NAV = [
   { href: "#top", label: "Ana Sayfa", icon: Home, active: true },
-  { href: "#oyun-tablosu", label: "Turnuvalar", icon: Trophy },
-  { href: "#odul-havuzu", label: "Ödüller", icon: Gift },
-  { href: "#son-kazananlar", label: "Sıralama", icon: BarChart3 },
-  { href: "#bilgilendirme", label: "SSS", icon: HelpCircle },
+  { href: "#oyun-tablosu", label: "Turnuvalar", icon: Trophy, active: false },
+  { href: "#odul-havuzu", label: "Ödüller", icon: Gift, active: false },
+  { href: "#son-kazananlar", label: "Sıralama", icon: BarChart3, active: false },
+  { href: "#bilgilendirme", label: "SSS", icon: HelpCircle, active: false },
 ] as const;
 
 function Brand() {

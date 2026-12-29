@@ -60,10 +60,10 @@ const NO_CELLS: ReadonlySet<number> = new Set();
 
 const HOME_MENU = [
   { href: "#top", label: "Ana Sayfa", icon: Home, active: true },
-  { href: "#oyun-tablosu", label: "Turnuvalar", icon: Trophy },
-  { href: "#odul-havuzu", label: "Ödüller", icon: Gift },
-  { href: "#son-kazananlar", label: "Sıralama", icon: BarChart3 },
-  { href: "#bilgilendirme", label: "SSS", icon: HelpCircle },
+  { href: "#oyun-tablosu", label: "Turnuvalar", icon: Trophy, active: false },
+  { href: "#odul-havuzu", label: "Ödüller", icon: Gift, active: false },
+  { href: "#son-kazananlar", label: "Sıralama", icon: BarChart3, active: false },
+  { href: "#bilgilendirme", label: "SSS", icon: HelpCircle, active: false },
 ] as const;
 
 const AVATAR_COLORS = ["#ff7a59", "#5b8cff", "#a45bff", "#27c7a2", "#ffb020", "#ef5da8", "#3bc9ff", "#6d7dff"];
