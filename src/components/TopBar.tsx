@@ -1,8 +1,22 @@
 "use client";
 
-import { Banknote, ChevronDown, Coins, Headset, KeyRound, LayoutDashboard, LogOut, Wallet } from "lucide-react";
+import {
+  Banknote,
+  BarChart3,
+  ChevronDown,
+  Coins,
+  Gift,
+  Headset,
+  HelpCircle,
+  Home,
+  KeyRound,
+  LayoutDashboard,
+  LogOut,
+  Trophy,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/lib/client";
 import { displayName } from "@/lib/avatars";
@@ -17,6 +31,14 @@ import { UserAvatar } from "./UserAvatar";
 import { WithdrawModal } from "./WithdrawModal";
 
 export const FOCUS_LOGIN_EVENT = "wt:focus-login";
+
+const HOME_NAV = [
+  { href: "#top", label: "Ana Sayfa", icon: Home, active: true },
+  { href: "#oyun-tablosu", label: "Turnuvalar", icon: Trophy },
+  { href: "#odul-havuzu", label: "Ödüller", icon: Gift },
+  { href: "#son-kazananlar", label: "Sıralama", icon: BarChart3 },
+  { href: "#bilgilendirme", label: "SSS", icon: HelpCircle },
+] as const;
 
 function Brand() {
   return (
@@ -45,8 +67,58 @@ function Brand() {
   );
 }
 
+function HomeBrand() {
+  return (
+    <>
+      <span className="home-brand-mark" aria-hidden>
+        <svg viewBox="0 0 64 64" width="48" height="48" focusable="false">
+          <path
+            d="M12 20 L20 8 L26 17 L32 4 L38 17 L44 8 L52 20 Z"
+            fill="#ffd23f"
+            stroke="#fff2a8"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <rect x="12" y="19" width="40" height="6" rx="3" fill="#ffb21f" />
+          <circle cx="32" cy="39" r="21" fill="#2377ff" stroke="#9ad8ff" strokeWidth="3" />
+          <circle cx="32" cy="39" r="15" fill="#f4f8ff" />
+          <text x="32" y="47" textAnchor="middle" fontSize="21" fontWeight="900" fill="#16246b">
+            7
+          </text>
+        </svg>
+      </span>
+      <span className="home-brand-text">
+        Wolt <em>Tombala</em>
+      </span>
+    </>
+  );
+}
+
 export function TopBar() {
   const { me } = useSession();
+  const pathname = usePathname();
+
+  if (pathname === "/") {
+    return (
+      <header className="home-header">
+        <div className="home-header-inner">
+          <Link href="/" className="home-brand" aria-label="WoltTombala ana sayfa">
+            <HomeBrand />
+          </Link>
+          <nav className="home-nav" aria-label="Ana menü">
+            {HOME_NAV.map(({ href, label, icon: Icon, active }) => (
+              <a key={href} href={href} className={active ? "is-active" : undefined} aria-current={active ? "page" : undefined}>
+                <Icon size={16} aria-hidden />
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="home-header-user">{me ? <UserMenu user={me} variant="home" /> : <LoginForm home />}</div>
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="z-40 border-b border-line bg-black md:sticky md:top-0">
       <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-3 py-2.5 md:h-16 md:flex-row md:items-center md:justify-between md:px-5 md:py-0">
@@ -59,7 +131,7 @@ export function TopBar() {
   );
 }
 
-function LoginForm() {
+function LoginForm({ home = false }: { home?: boolean }) {
   const router = useRouter();
   const { setMe } = useSession();
   const toast = useToast();
@@ -99,10 +171,10 @@ function LoginForm() {
 
   return (
     <>
-      <form onSubmit={submit} className="flex items-center justify-end gap-1.5 md:gap-2">
+      <form onSubmit={submit} className={`${home ? "home-login " : ""}flex items-center justify-end gap-1.5 md:gap-2`}>
         <input
           ref={usernameRef}
-          className="field !w-[104px] min-w-0 !px-2 sm:!w-40 sm:!px-3"
+          className={`field ${home ? "" : "!w-[104px] min-w-0 !px-2 sm:!w-40 sm:!px-3"}`}
           aria-label="Kullanıcı adı"
           placeholder="Kullanıcı adı"
           autoComplete="username"
@@ -113,7 +185,7 @@ function LoginForm() {
         />
         <input
           type="password"
-          className="field !w-[84px] min-w-0 !px-2 sm:!w-36 sm:!px-3"
+          className={`field ${home ? "home-login-pass" : "!w-[84px] min-w-0 !px-2 sm:!w-36 sm:!px-3"}`}
           aria-label="Şifre"
           placeholder="Şifre"
           autoComplete="current-password"
@@ -133,7 +205,7 @@ function LoginForm() {
   );
 }
 
-function UserMenu({ user }: { user: SessionUser }) {
+function UserMenu({ user, variant = "default" }: { user: SessionUser; variant?: "default" | "home" }) {
   const router = useRouter();
   const { setMe } = useSession();
   const toast = useToast();
@@ -144,6 +216,7 @@ function UserMenu({ user }: { user: SessionUser }) {
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportUnread, setSupportUnread] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
+  const home = variant === "home";
 
   const loadUnread = useCallback(async () => {
     try {
@@ -192,6 +265,148 @@ function UserMenu({ user }: { user: SessionUser }) {
 
   const itemClass = "flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold hover:bg-gold/10 hover:text-gold";
 
+  const dropdown = open ? (
+    <div
+      role="menu"
+      className={
+        home
+          ? "home-menu absolute top-[calc(100%+8px)] right-0 z-50 w-64 animate-pop overflow-hidden shadow-2xl"
+          : "panel absolute top-[calc(100%+6px)] right-0 z-50 w-64 animate-pop overflow-hidden shadow-2xl"
+      }
+    >
+      <div className="border-b border-line px-4 py-2 text-xs text-ink/65">
+        {user.role === "member" && user.nickname ? (
+          <>
+            <span className="font-bold text-gold">{user.nickname}</span> · @{user.username}
+          </>
+        ) : (
+          user.fullName
+        )}
+      </div>
+      {user.role === "admin" && (
+        <Link role="menuitem" href="/admin" className={itemClass} onClick={() => setOpen(false)}>
+          <LayoutDashboard size={15} /> Back Office
+        </Link>
+      )}
+      {user.role === "member" && (
+        <>
+          <Link role="menuitem" href="/panel" className={itemClass} onClick={() => setOpen(false)}>
+            <LayoutDashboard size={15} /> Oyuncu Paneli
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            className={itemClass}
+            onClick={() => {
+              setOpen(false);
+              setPaymentOpen(true);
+            }}
+          >
+            <Wallet size={15} /> Kredi Yükle / Ödeme Bildir
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={itemClass}
+            onClick={() => {
+              setOpen(false);
+              setWithdrawOpen(true);
+            }}
+          >
+            <Banknote size={15} /> Para Çek / Çekim Talebi
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={itemClass}
+            onClick={() => {
+              setOpen(false);
+              setSupportOpen(true);
+            }}
+          >
+            <Headset size={15} /> Canlı Destek
+            {supportUnread > 0 && (
+              <span className="ml-auto rounded-full bg-alert px-1.5 text-[10px] font-black text-white">{supportUnread}</span>
+            )}
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        role="menuitem"
+        className={itemClass}
+        onClick={() => {
+          setOpen(false);
+          setPasswordOpen(true);
+        }}
+      >
+        <KeyRound size={15} /> Şifre Değiştir
+      </button>
+      <button type="button" role="menuitem" className={`${itemClass} border-t border-line`} onClick={logout}>
+        <LogOut size={15} /> Çıkış Yap
+      </button>
+    </div>
+  ) : null;
+
+  const modals = (
+    <>
+      <PasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
+      {user.role === "member" && (
+        <>
+          <PaymentModal open={paymentOpen} onClose={() => setPaymentOpen(false)} />
+          <WithdrawModal open={withdrawOpen} onClose={() => setWithdrawOpen(false)} />
+          <SupportModal
+            open={supportOpen}
+            onClose={() => {
+              setSupportOpen(false);
+              void loadUnread();
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+
+  if (home) {
+    return (
+      <div className="flex items-center justify-end gap-2">
+        {user.role === "admin" && (
+          <Link href="/admin" className="home-admin-btn">
+            <LayoutDashboard size={15} aria-hidden /> Back Office
+          </Link>
+        )}
+        <div ref={menuRef} className="relative">
+          <button
+            type="button"
+            className="home-user-chip"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-label="Profil menüsü"
+            onClick={() => setOpen((v) => !v)}
+          >
+            <span className="home-user-avatar">
+              <UserAvatar avatar={user.avatar} size={40} />
+            </span>
+            <span className="home-user-meta">
+              <span className="home-user-name">
+                {user.role === "member" ? displayName(user.nickname, user.username) : user.username}
+              </span>
+              <span className="home-user-points">★ {formatNumber(user.balance)} Puan</span>
+            </span>
+            <ChevronDown size={16} className={`home-user-chev ${open ? "is-open" : ""}`} aria-hidden />
+            {user.role === "member" && supportUnread > 0 && (
+              <span className="pointer-events-none absolute -top-1.5 -right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-alert px-1 text-[10px] font-black text-white">
+                {supportUnread}
+              </span>
+            )}
+          </button>
+          {dropdown}
+        </div>
+        {modals}
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-center justify-end gap-2 md:gap-3">
       <div className="min-w-0 text-right leading-tight">
@@ -229,96 +444,9 @@ function UserMenu({ user }: { user: SessionUser }) {
             {supportUnread}
           </span>
         )}
-        {open && (
-          <div role="menu" className="panel absolute top-[calc(100%+6px)] right-0 z-50 w-64 animate-pop overflow-hidden shadow-2xl">
-            <div className="border-b border-line px-4 py-2 text-xs text-ink/65">
-              {user.role === "member" && user.nickname ? (
-                <>
-                  <span className="font-bold text-gold">{user.nickname}</span> · @{user.username}
-                </>
-              ) : (
-                user.fullName
-              )}
-            </div>
-            {user.role === "admin" && (
-              <Link role="menuitem" href="/admin" className={itemClass} onClick={() => setOpen(false)}>
-                <LayoutDashboard size={15} /> Back Office
-              </Link>
-            )}
-            {user.role === "member" && (
-              <>
-                <Link role="menuitem" href="/panel" className={itemClass} onClick={() => setOpen(false)}>
-                  <LayoutDashboard size={15} /> Oyuncu Paneli
-                </Link>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={itemClass}
-                  onClick={() => {
-                    setOpen(false);
-                    setPaymentOpen(true);
-                  }}
-                >
-                  <Wallet size={15} /> Kredi Yükle / Ödeme Bildir
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={itemClass}
-                  onClick={() => {
-                    setOpen(false);
-                    setWithdrawOpen(true);
-                  }}
-                >
-                  <Banknote size={15} /> Para Çek / Çekim Talebi
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={itemClass}
-                  onClick={() => {
-                    setOpen(false);
-                    setSupportOpen(true);
-                  }}
-                >
-                  <Headset size={15} /> Canlı Destek
-                  {supportUnread > 0 && (
-                    <span className="ml-auto rounded-full bg-alert px-1.5 text-[10px] font-black text-white">{supportUnread}</span>
-                  )}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              role="menuitem"
-              className={itemClass}
-              onClick={() => {
-                setOpen(false);
-                setPasswordOpen(true);
-              }}
-            >
-              <KeyRound size={15} /> Şifre Değiştir
-            </button>
-            <button type="button" role="menuitem" className={`${itemClass} border-t border-line`} onClick={logout}>
-              <LogOut size={15} /> Çıkış Yap
-            </button>
-          </div>
-        )}
+        {dropdown}
       </div>
-      <PasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
-      {user.role === "member" && (
-        <>
-          <PaymentModal open={paymentOpen} onClose={() => setPaymentOpen(false)} />
-          <WithdrawModal open={withdrawOpen} onClose={() => setWithdrawOpen(false)} />
-          <SupportModal
-            open={supportOpen}
-            onClose={() => {
-              setSupportOpen(false);
-              void loadUnread();
-            }}
-          />
-        </>
-      )}
+      {modals}
     </div>
   );
 }

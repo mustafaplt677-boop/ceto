@@ -1,5 +1,6 @@
 "use client";
 
+import { Clock3 } from "lucide-react";
 import { phaseAt, PHASE_LABELS, RESULT_MS, SELECTION_MS, WAIT_MS } from "@/lib/constants";
 import type { RoundView } from "@/lib/types";
 import { useServerClock } from "./useGameState";
@@ -9,9 +10,19 @@ type Props = {
   running: boolean;
   serverNow: () => number;
   compact?: boolean;
+  /** "hero" renders the large home-page countdown; "default" keeps the classic panel look. */
+  variant?: "default" | "hero";
 };
 
-export function Countdown({ round, running, serverNow, compact = false }: Props) {
+function clockText(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const rest = safe % 60;
+  return [hours, minutes, rest].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+export function Countdown({ round, running, serverNow, compact = false, variant = "default" }: Props) {
   const now = useServerClock(serverNow);
   const phase = round ? phaseAt(now, round) : null;
   const cancelled = !!round && phase === "cancelled";
@@ -82,6 +93,36 @@ export function Countdown({ round, running, serverNow, compact = false }: Props)
       <div className="flex items-center gap-2 rounded-md border border-line px-3 py-1" role="timer">
         <span className="eyebrow">{label}</span>
         <span className={`text-xl font-black tabular-nums ${color}`}>{seconds ?? "—"}</span>
+      </div>
+    );
+  }
+
+  if (variant === "hero") {
+    return (
+      <div className="home-countdown" role="timer" aria-label={`${label} ${seconds ?? ""}`}>
+        <span className="home-clock-icon" aria-hidden>
+          <Clock3 size={34} />
+        </span>
+        <div className="min-w-0">
+          <div className="home-countdown-label">
+            {seconds !== null ? (
+              <>
+                Kalan Süre <span>{label}</span>
+              </>
+            ) : (
+              <span>{label}</span>
+            )}
+          </div>
+          <div
+            className={`home-countdown-time ${seconds === null ? "is-static" : ""} ${color}`}
+            aria-live="off"
+          >
+            {seconds !== null ? clockText(seconds) : label}
+          </div>
+          <p className="home-countdown-hint" aria-live="polite">
+            {hint}
+          </p>
+        </div>
       </div>
     );
   }

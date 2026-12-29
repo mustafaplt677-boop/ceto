@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from "next";
 import { unstable_rethrow } from "next/navigation";
 import type { ReactNode } from "react";
 import { Providers } from "@/components/providers";
+import { SiteFooter } from "@/components/SiteFooter";
 import { TopBar } from "@/components/TopBar";
 import { getSessionUser } from "@/lib/auth";
 
@@ -30,9 +31,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <Providers initialUser={user}>
           <TopBar />
           <div className="flex-1">{children}</div>
-          <footer className="border-t border-line px-4 py-4 text-center text-xs text-ink/60">
-            © WoltTombala · Yalnızca eğlence amaçlıdır
-          </footer>
+          <SiteFooter />
         </Providers>
       </body>
     </html>

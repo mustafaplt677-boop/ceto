@@ -1,6 +1,27 @@
 "use client";
 
-import { Check, Grid3x3, Megaphone, Shuffle, UserRound, Users, X } from "lucide-react";
+import {
+  BarChart3,
+  Check,
+  Clock3,
+  Crown,
+  Gift,
+  Grid3x3,
+  HelpCircle,
+  Home,
+  Megaphone,
+  Minus,
+  Play,
+  Plus,
+  Shuffle,
+  Ticket,
+  Trophy,
+  UserPlus,
+  UserRound,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession, useToast } from "@/components/providers";
 import { FOCUS_LOGIN_EVENT } from "@/components/TopBar";
@@ -13,12 +34,14 @@ import {
   RANDOM_QUANTITIES,
   WINNER_ANIMATION_MS,
 } from "@/lib/constants";
-import { formatNumber } from "@/lib/format";
+import { formatDateTime, formatNumber, maskUsername } from "@/lib/format";
 import { Board } from "./Board";
+import { ChatPanel } from "./ChatPanel";
 import { Countdown } from "./Countdown";
 import { CroupierAssistant } from "./CroupierAssistant";
 import { InfoPanel } from "./InfoPanel";
 import { InfoTicker } from "./InfoTicker";
+import { TombolaArt } from "./TombolaArt";
 import { useGameState, useServerClock, type Celebration } from "./useGameState";
 import { WinnerOverlay } from "./WinnerOverlay";
 
@@ -31,42 +54,58 @@ type JoinResult = {
   extraJoinEndsAt: number | null;
   balance: number;
 };
+type LivePlayer = { name: string; cells: number; won: boolean; me: boolean };
+
+const NO_CELLS: ReadonlySet<number> = new Set();
+
+const HOME_MENU = [
+  { href: "#top", label: "Ana Sayfa", icon: Home, active: true },
+  { href: "#oyun-tablosu", label: "Turnuvalar", icon: Trophy },
+  { href: "#odul-havuzu", label: "Ödüller", icon: Gift },
+  { href: "#son-kazananlar", label: "Sıralama", icon: BarChart3 },
+  { href: "#bilgilendirme", label: "SSS", icon: HelpCircle },
+] as const;
+
+const AVATAR_COLORS = ["#ff7a59", "#5b8cff", "#a45bff", "#27c7a2", "#ffb020", "#ef5da8", "#3bc9ff", "#6d7dff"];
+
+function avatarColor(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+function initialsOf(name: string) {
+  const chars = Array.from(name.trim());
+  return chars.slice(0, 2).join("").toLocaleUpperCase("tr-TR") || "?";
+}
+
+function dateTimeLines(ms: number | null | undefined): [string, string] {
+  if (!ms) return ["—", ""];
+  const [date, time] = formatDateTime(ms).split(" ");
+  return [date ?? "—", time ?? ""];
+}
 
 function newRequestId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-const NO_CELLS: ReadonlySet<number> = new Set();
-
 function Legend() {
   const items = [
-    ["Boş", "border-[#5c4a1c] bg-[#0b0b0b]"],
-    ["Dolu", "border-[#8a6e23] bg-[#2e240a]"],
-    ["Sizin", "border-[#f7e08c] bg-gold"],
-    ["Kazanan", "border-[#ff847c] bg-alert"],
+    ["Boş", "free"],
+    ["Dolu", "sold"],
+    ["Sizin", "mine"],
+    ["Kazanan", "win"],
   ];
   return (
-    <ul className="flex flex-wrap items-center gap-3 text-xs font-semibold text-ink/75">
-      {items.map(([label, style]) => (
-        <li key={label} className="flex items-center gap-1.5">
-          <span className={`h-3 w-3 rounded-[3px] border ${style}`} aria-hidden />
+    <ul className="home-legend" aria-label="Kare durumları">
+      {items.map(([label, tone]) => (
+        <li key={tone}>
+          <span className={`home-legend-swatch ${tone}`} aria-hidden />
           {label}
         </li>
       ))}
     </ul>
-  );
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-lg border border-line/70 bg-black px-2 py-1.5 sm:px-3 sm:py-2">
-      <div className="eyebrow !text-[9px] !tracking-wide sm:!text-[10px] sm:!tracking-[0.12em]">{label}</div>
-      <div className="text-base font-black text-gold tabular-nums sm:text-xl">
-        {value}
-        {sub && <span className="ml-1 hidden text-xs font-bold text-ink/55 sm:inline">{sub}</span>}
-      </div>
-    </div>
   );
 }
 
@@ -113,6 +152,9 @@ export function GameScreen() {
   const remainingNeeded = Math.max(0, minParticipants - participants);
   const lastCancelled = snapshot?.lastCancelled ?? null;
   const cancelledRecently = !!lastCancelled && now - lastCancelled.at < 15_000;
+  const qtyIndex = RANDOM_QUANTITIES.indexOf(quantity as (typeof RANDOM_QUANTITIES)[number]);
+  const [startDate, startTime] = dateTimeLines(round?.startedAt);
+  const [endDate, endTime] = dateTimeLines(round?.endsAt);
 
   const myCells = useMemo(
     () =>
@@ -122,6 +164,22 @@ export function GameScreen() {
         .sort((a, b) => a - b),
     [owners, myName],
   );
+
+  const livePlayers = useMemo<LivePlayer[]>(() => {
+    const counts = new Map<string, number>();
+    for (const name of owners.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
+    const winnerName = round?.status === "drawn" && round.winningCell ? (owners.get(round.winningCell) ?? null) : null;
+    return [...counts.entries()]
+      .map(([name, cells]) => ({ name, cells, won: name === winnerName, me: name === myName }))
+      .sort(
+        (a, b) =>
+          Number(b.won) - Number(a.won) ||
+          Number(b.me) - Number(a.me) ||
+          b.cells - a.cells ||
+          a.name.localeCompare(b.name, "tr"),
+      )
+      .slice(0, 14);
+  }, [owners, round?.status, round?.winningCell, myName]);
 
   /** Explains why buying is not possible; returns true when it is. */
   function canBuy(count: number) {
@@ -259,6 +317,25 @@ export function GameScreen() {
     }
   }
 
+  function stepQuantity(delta: -1 | 1) {
+    const next = Math.min(RANDOM_QUANTITIES.length - 1, Math.max(0, (qtyIndex < 0 ? 0 : qtyIndex) + delta));
+    setQuantity(RANDOM_QUANTITIES[next]);
+  }
+
+  async function copyInvite() {
+    const link = typeof window !== "undefined" ? window.location.origin : "";
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+        toast.success("Davet bağlantısı kopyalandı. Arkadaşlarınla paylaş!");
+      } else {
+        toast.info(`Davet bağlantısı: ${link}`);
+      }
+    } catch {
+      toast.info(`Davet bağlantısı: ${link}`);
+    }
+  }
+
   // The board is memoised, so it gets a callback whose identity never changes.
   const pickRef = useRef(pickCell);
   useEffect(() => {
@@ -329,237 +406,464 @@ export function GameScreen() {
     onPick,
   };
 
+  const progressMessage = !round
+    ? "Yeni el açıldığında katılımcı sayısı burada görünecek."
+    : remainingNeeded > 0
+      ? `Oyunun başlaması için ${remainingNeeded} katılımcı daha gerekli. Satın alma, katılımcı şartı sağlanınca açılır.`
+      : purchaseOpen
+        ? "Satın alma işlemi açılmıştır! Kareler boştadır; tıklayarak veya rastgele seçerek karelerinizi alabilirsiniz."
+        : extraJoinLeft !== null
+          ? `Katılımcı şartı sağlandı! Ek katılım süresi: ${extraJoinLeft} sn. Bu sürede yeni oyuncular katılabilir; kare seçimi süre bitince açılacak.`
+          : extraJoinEnded
+            ? "Ek katılım süresi doldu; kare seçimi açılıyor…"
+            : "Katılım açık; yeterli katılımcıya ulaşılınca ek katılım süresi başlar.";
+
   return (
-    <main className="mx-auto max-w-[1600px] px-3 py-4 md:px-5">
-      <h1 className="sr-only">WoltTombala oyun ekranı</h1>
-      {offline && (
-        <div className="mb-3 overflow-hidden rounded-lg">
-          <ErrorNote message="Sunucu bağlantısı kesildi, yeniden deneniyor…" onRetry={refresh} />
-        </div>
-      )}
-      {!assistant.hidden && (
-        <CroupierAssistant
-          ready={!!snapshot}
-          round={round}
-          now={now}
-          owners={owners}
-          myName={myName}
-          myCellCount={myCells.length}
-          prize={prize}
-          price={price}
-          participants={participants}
-          minParticipants={minParticipants}
-          running={running}
-          maintenance={maintenance}
-          lastCancelled={lastCancelled}
-          user={me}
-          joinBusy={joinBusy}
-          selectionOpen={selectionOpen}
-          canSelect={canSelect}
-          voiceAllowed={assistant.voice}
-          rules={snapshot?.rules ?? []}
-          infoUrl={snapshot?.infoUrl ?? ""}
-          onJoin={joinGame}
-          onOpenBoard={() => setFullView(true)}
-          onFocusBoard={() =>
-            document.getElementById("oyun-tablosu")?.scrollIntoView({ behavior: "smooth", block: "start" })
-          }
-        />
-      )}
-      {assistant.hidden && (
-        <section aria-label="Bilgilendirme" className="croupier-card panel mb-4 p-3 sm:p-4">
-          <div className="flex items-center gap-2">
-            <Megaphone size={14} className="shrink-0 text-gold" aria-hidden />
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-gold">Bilgilendirme</span>
+    <div id="top" className="home-page">
+      <main className="home-root mx-auto w-full max-w-[1480px] px-3 py-4 md:px-5 lg:py-5">
+        <h1 className="sr-only">WoltTombala oyun ekranı</h1>
+
+        {offline && (
+          <div className="mb-3 overflow-hidden rounded-lg">
+            <ErrorNote message="Sunucu bağlantısı kesildi, yeniden deneniyor…" onRetry={refresh} />
           </div>
-          <div className="mt-2 rounded-md border border-line/60 bg-black/55 px-2.5 py-1.5">
-            <InfoTicker rules={snapshot?.rules ?? []} infoUrl={snapshot?.infoUrl ?? ""} />
+        )}
+
+        <section className="home-hero" aria-label="Wolt Tombala tanıtım">
+          <div className="home-hero-copy">
+            <span className="home-hero-kicker">Canlı Tombala Heyecanı</span>
+            <h2 className="home-hero-title">
+              Wolt <em>Tombala</em>
+            </h2>
+            <p className="home-hero-slogan">Şansını Dene, Ödülü Kap!</p>
+          </div>
+          <div className="home-hero-jackpot">
+            <Crown className="home-jackpot-crown" size={36} aria-hidden />
+            <span className="home-jackpot-label">Büyük Ödül</span>
+            <strong className="home-jackpot-value">
+              {formatNumber(prize)}
+              <small>₺</small>
+            </strong>
+            <a href="#oyun-tablosu" className="home-hero-cta">
+              <Play size={16} aria-hidden /> Hemen Oyna!
+            </a>
           </div>
         </section>
-      )}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-4">
-          <section className="panel p-4" aria-label="El durumu">
-            <div className="flex flex-col gap-4 md:flex-row md:items-center md:gap-6">
-              <Countdown round={round} running={running} serverNow={serverNow} />
-              <div className="grid flex-1 grid-cols-4 gap-1.5 sm:gap-2 md:grid-cols-2 xl:grid-cols-4">
-                <Stat label="El No" value={round ? `#${round.id}` : "—"} />
-                <Stat label="Katılımcı" value={`${participants} / ${minParticipants}`} />
-                <Stat label="Satılan" value={formatNumber(round?.soldCount ?? 0)} sub={`/ ${formatNumber(capacity)}`} />
-                <Stat label="Karelerim" value={formatNumber(myCells.length)} sub={`${formatNumber(myCells.length * price)} kredi`} />
-                <Stat label="Ödül" value={formatNumber(prize)} sub="kredi" />
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 md:mt-4 md:gap-3">
-              {randomControls(false)}
-              <button type="button" className="btn btn-outline !h-10 w-full sm:w-auto" onClick={() => setFullView(true)} disabled={!snapshot || capacity <= 0}>
-                <Grid3x3 size={16} /> Tüm tabloyu göster
-              </button>
-            </div>
-          </section>
 
-          <section className="panel p-4" aria-label="Katılımcı sayacı">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div id="bilgilendirme" className="home-assistant scroll-mt-24">
+          {!assistant.hidden ? (
+            <CroupierAssistant
+              ready={!!snapshot}
+              round={round}
+              now={now}
+              owners={owners}
+              myName={myName}
+              myCellCount={myCells.length}
+              prize={prize}
+              price={price}
+              participants={participants}
+              minParticipants={minParticipants}
+              running={running}
+              maintenance={maintenance}
+              lastCancelled={lastCancelled}
+              user={me}
+              joinBusy={joinBusy}
+              selectionOpen={selectionOpen}
+              canSelect={canSelect}
+              voiceAllowed={assistant.voice}
+              rules={snapshot?.rules ?? []}
+              infoUrl={snapshot?.infoUrl ?? ""}
+              onJoin={joinGame}
+              onOpenBoard={() => setFullView(true)}
+              onFocusBoard={() =>
+                document.getElementById("oyun-tablosu")?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            />
+          ) : (
+            <section aria-label="Bilgilendirme" className="home-side-card home-ticker-card">
               <div className="flex items-center gap-2">
-                <Users size={20} className="text-gold" aria-hidden />
-                <div>
-                  <div className="eyebrow">Oyuna Katılan Katılımcılar</div>
-                  <div className="text-[11px] text-ink/55">Oyuna Katıl diyen farklı üye sayısı</div>
-                </div>
+                <Megaphone size={14} className="shrink-0 text-gold" aria-hidden />
+                <span className="text-[11px] font-extrabold tracking-[0.12em] text-gold uppercase">Bilgilendirme</span>
               </div>
-              <div className="text-2xl font-black tracking-wide text-gold tabular-nums sm:text-3xl" aria-live="polite">
-                {participants} / {minParticipants} KATILIMCI
+              <div className="mt-2 rounded-md border border-line/60 bg-black/25 px-2.5 py-1.5">
+                <InfoTicker rules={snapshot?.rules ?? []} infoUrl={snapshot?.infoUrl ?? ""} />
               </div>
-            </div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-line/50" title="Katılımcı ilerlemesi">
-              <div
-                className={`h-full transition-[width] duration-300 ${remainingNeeded === 0 ? "bg-gold" : "bg-[#8a6e23]"}`}
-                style={{ width: `${Math.min(100, (participants / Math.max(1, minParticipants)) * 100)}%` }}
-              />
-            </div>
-            <p className={`mt-2 text-sm font-semibold ${remainingNeeded === 0 ? "text-gold" : "text-ink/75"}`}>
-              {!round
-                ? "Yeni el açıldığında katılımcı sayısı burada görünecek."
-                : remainingNeeded > 0
-                  ? `Oyunun başlaması için ${remainingNeeded} katılımcı daha gerekli. Satın alma, katılımcı şartı sağlanınca açılır.`
-                  : purchaseOpen
-                    ? "Satın alma işlemi açılmıştır! Kareler boştadır; tıklayarak veya rastgele seçerek karelerinizi alabilirsiniz."
-                    : extraJoinLeft !== null
-                      ? `Katılımcı şartı sağlandı! Ek katılım süresi: ${extraJoinLeft} sn. Bu sürede yeni oyuncular katılabilir; kare seçimi süre bitince açılacak.`
-                      : extraJoinEnded
-                        ? "Ek katılım süresi doldu; kare seçimi açılıyor…"
-                        : "Katılım açık; yeterli katılımcıya ulaşılınca ek katılım süresi başlar."}
-            </p>
-            <p className="mt-1 text-[11px] text-ink/55">
-              Tablo kapasitesi:{" "}
-              <strong className="text-ink/75 tabular-nums">{formatNumber(capacity)} kare</strong>
-              {round?.maxBoxesPerPlayer !== null && round?.maxBoxesPerPlayer !== undefined
-                ? ` · Oyuncu başına en fazla ${formatNumber(round.maxBoxesPerPlayer)} kare`
-                : ""}
-              {" · "}Katılımcı sayısı arttıkça tablo otomatik büyür.
-            </p>
-            {round?.status === "open" && selectionOpen && (joined || !purchaseOpen) && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                {joined ? (
-                  <span className="inline-flex h-10 items-center gap-1.5 rounded-md border border-gold/50 bg-gold/10 px-3 text-sm font-extrabold text-gold">
-                    <Check size={16} aria-hidden />
-                    {purchaseOpen
-                      ? "Katıldınız — kare seçebilirsiniz"
-                      : extraJoinLeft !== null
-                        ? `Katıldınız — ek katılım süresi (${extraJoinLeft} sn)`
-                        : extraJoinEnded
-                          ? "Katıldınız — kare seçimi açılıyor"
-                          : "Katıldınız — katılımcı şartı bekleniyor"}
-                  </span>
-                ) : (
-                  joinButton(false)
-                )}
-                {!joined && (
-                  <span className="text-xs text-ink/60">Katılım ücretsizdir; kredi yalnızca kare satın alınca düşer.</span>
-                )}
-              </div>
-            )}
-          </section>
-
-          {maintenance.active && (
-            <div role="alert" className="rounded-lg border border-alert/70 bg-alert/15 px-3 py-2 text-sm font-semibold text-[#ffb3ae]">
-              Bakım modu: {maintenance.message || "Sistem bakım çalışmasında. Kısa süre sonra tekrar deneyin."}
-            </div>
+            </section>
           )}
-          {cancelledRecently && lastCancelled && (
-            <div role="status" className="rounded-lg border border-gold/50 bg-gold/10 px-3 py-2 text-sm font-semibold text-gold">
-              El #{lastCancelled.roundId} iptal edildi; yeni el başlatıldı.
-            </div>
-          )}
+        </div>
 
-          <section id="oyun-tablosu" className="panel scroll-mt-20 overflow-hidden" aria-label="Oyun tablosu">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
-              <h2 className="text-sm font-extrabold text-gold">
-                Oyun Tablosu <span className="font-semibold text-ink/55">· {formatNumber(capacity)} kare · kare {price} kredi</span>
+        <div className="home-layout">
+          <aside className="home-left" aria-label="Oyun menüsü ve bilgileri">
+            <section className="home-side-card home-menu">
+              <nav aria-label="Sayfa bölümleri">
+                <ul>
+                  {HOME_MENU.map(({ href, label, icon: Icon, active }) => (
+                    <li key={href}>
+                      <a href={href} className={`home-menu-link ${active ? "is-active" : ""}`} aria-current={active ? "page" : undefined}>
+                        <span className="home-menu-icon">
+                          <Icon size={16} aria-hidden />
+                        </span>
+                        {label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            </section>
+
+            <section className="home-invite">
+              <div className="home-invite-gift" aria-hidden>
+                <Gift size={40} />
+              </div>
+              <h2>Davet Et</h2>
+              <p>Bonus Kazan!</p>
+              <button type="button" className="home-invite-btn" onClick={() => void copyInvite()}>
+                <UserPlus size={15} aria-hidden /> Davet Et
+              </button>
+            </section>
+
+            <section className="home-side-card home-info">
+              <h2 className="home-card-title">
+                <Zap size={15} aria-hidden /> Oyun Bilgileri
               </h2>
-              <Legend />
+              <dl className="home-info-list">
+                <div className="home-info-row">
+                  <span className="home-info-icon">
+                    <Trophy size={15} aria-hidden />
+                  </span>
+                  <div>
+                    <dt>Aktif Oyun</dt>
+                    <dd className="text-gold">#{round?.id ?? "—"}</dd>
+                  </div>
+                </div>
+                <div className="home-info-row">
+                  <span className="home-info-icon">
+                    <Clock3 size={15} aria-hidden />
+                  </span>
+                  <div>
+                    <dt>Başlangıç</dt>
+                    <dd>
+                      {startDate}
+                      {startTime && <small>{startTime}</small>}
+                    </dd>
+                  </div>
+                </div>
+                <div className="home-info-row">
+                  <span className="home-info-icon">
+                    <Clock3 size={15} aria-hidden />
+                  </span>
+                  <div>
+                    <dt>Bitiş</dt>
+                    <dd>
+                      {endDate}
+                      {endTime && <small>{endTime}</small>}
+                    </dd>
+                  </div>
+                </div>
+                <div className="home-info-row">
+                  <span className="home-info-icon">
+                    <Users size={15} aria-hidden />
+                  </span>
+                  <div>
+                    <dt>Kişi Sayısı</dt>
+                    <dd className="text-gold">{formatNumber(participants)}</dd>
+                    <small className="home-info-goal">Hedef: {formatNumber(minParticipants)} katılımcı</small>
+                  </div>
+                </div>
+              </dl>
+            </section>
+
+            <section className="home-side-card home-mycells">
+              <h2 className="home-card-title">
+                <Ticket size={15} aria-hidden /> Karelerim
+                <span className="home-count-pill">{myCells.length}</span>
+              </h2>
+              {myCells.length ? (
+                <>
+                  <div className="home-mycell-list">
+                    {myCells.map((cell) => (
+                      <span key={cell}>{cell}</span>
+                    ))}
+                  </div>
+                  <p className="home-mycells-total">{formatNumber(myCells.length * price)} kredi</p>
+                </>
+              ) : (
+                <p className="home-side-empty">
+                  {me ? "Henüz kare almadınız." : "Karelerinizi görmek için giriş yapın."}
+                </p>
+              )}
+            </section>
+
+            <div className="home-float-ball" aria-hidden>
+              33
             </div>
-            {snapshot && !running && (
-              <p className="border-b border-line bg-gold/10 px-3 py-2 text-sm font-semibold text-gold">
-                Turlar yönetici tarafından durduruldu.
-                {round && " Devam eden el tamamlandıktan sonra yeni el açılmaz."}
-              </p>
+          </aside>
+
+          <section id="oyun-tablosu" className="home-game scroll-mt-24" aria-label="Oyun tablosu">
+            <div className="home-game-head">
+              <Countdown variant="hero" round={round} running={running} serverNow={serverNow} />
+              <div className="home-game-head-side">
+                <span className="home-round-badge">
+                  Oyun No: <strong>#{round?.id ?? "—"}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="home-fullbtn"
+                  onClick={() => setFullView(true)}
+                  disabled={!snapshot || capacity <= 0}
+                  title="Tüm tabloyu tam ekran göster"
+                >
+                  <Grid3x3 size={15} aria-hidden /> Tüm Tablo
+                </button>
+              </div>
+            </div>
+
+            {(maintenance.active || cancelledRecently || (snapshot && !running)) && (
+              <div className="home-alerts">
+                {maintenance.active && (
+                  <p role="alert" className="home-alert danger">
+                    Bakım modu: {maintenance.message || "Sistem bakım çalışmasında. Kısa süre sonra tekrar deneyin."}
+                  </p>
+                )}
+                {cancelledRecently && lastCancelled && (
+                  <p role="status" className="home-alert info">
+                    El #{lastCancelled.roundId} iptal edildi; yeni el başlatıldı.
+                  </p>
+                )}
+                {snapshot && !running && (
+                  <p className="home-alert info">
+                    Turlar yönetici tarafından durduruldu.
+                    {round && " Devam eden el tamamlandıktan sonra yeni el açılmaz."}
+                  </p>
+                )}
+              </div>
             )}
-            {round?.status === "open" && selectionOpen && !purchaseOpen && (
-              <p className="border-b border-line bg-gold/10 px-3 py-2 text-sm font-semibold text-gold">
-                {extraJoinEnded
-                  ? "Ek katılım süresi doldu; kare seçimi açılıyor…"
+
+            <div className="home-progress">
+              <div className="home-progress-top">
+                <span className="home-progress-title">
+                  <Users size={15} aria-hidden /> Oyuna Katılan Katılımcılar
+                </span>
+                <strong className="home-progress-count" aria-live="polite">
+                  {participants} / {minParticipants} KATILIMCI
+                </strong>
+              </div>
+              <div className="home-progress-bar" title="Katılımcı ilerlemesi">
+                <span
+                  className={remainingNeeded === 0 ? "is-full" : ""}
+                  style={{ width: `${Math.min(100, (participants / Math.max(1, minParticipants)) * 100)}%` }}
+                />
+              </div>
+              <p className={`home-progress-msg ${remainingNeeded === 0 ? "is-ready" : ""}`}>{progressMessage}</p>
+              <p className="home-progress-meta">
+                Tablo kapasitesi: <strong>{formatNumber(capacity)} kare</strong>
+                {round?.maxBoxesPerPlayer !== null && round?.maxBoxesPerPlayer !== undefined
+                  ? ` · Oyuncu başına en fazla ${formatNumber(round.maxBoxesPerPlayer)} kare`
+                  : ""}
+                {" · "}Katılımcı sayısı arttıkça tablo otomatik büyür.
+              </p>
+            </div>
+
+            <div className="home-game-body">
+              <div className="home-tombola">
+                <TombolaArt />
+              </div>
+
+              <div className="home-board-wrap">
+                <div className="home-board-head">
+                  <h3 className="home-board-title">
+                    Kareler <span>· {formatNumber(capacity)} kare · kare {price} kredi</span>
+                  </h3>
+                  <Legend />
+                </div>
+                {!snapshot ? (
+                  <Loading label="Oyun tablosu yükleniyor…" />
+                ) : !round ? (
+                  <EmptyState title="Henüz el açılmadı" text="Turlar başlatıldığında oyun tablosu burada görünecek." />
+                ) : capacity <= 0 ? (
+                  <EmptyState
+                    title="Kutular henüz oluşturulmadı"
+                    text={`Minimum ${formatNumber(minParticipants)} katılımcıya ulaşılınca kutular katılımcı sayısına göre oluşturulacak.`}
+                  />
+                ) : (
+                  <Board mode="page" {...boardProps} />
+                )}
+              </div>
+            </div>
+
+            <div className="home-buybar">
+              {joined ? (
+                <div className="home-qty" role="group" aria-label="Rastgele kare adedi">
+                  <button
+                    type="button"
+                    className="home-qty-btn"
+                    onClick={() => stepQuantity(-1)}
+                    disabled={qtyIndex <= 0}
+                    aria-label="Kare adedini azalt"
+                  >
+                    <Minus size={20} aria-hidden />
+                  </button>
+                  <div className="home-qty-info">
+                    <span className="home-qty-main">
+                      <Ticket size={15} aria-hidden /> {quantity} Kare
+                    </span>
+                    <span className="home-qty-sub">{formatNumber(quantity * price)} kredi</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="home-qty-btn"
+                    onClick={() => stepQuantity(1)}
+                    disabled={qtyIndex >= RANDOM_QUANTITIES.length - 1}
+                    aria-label="Kare adedini artır"
+                  >
+                    <Plus size={20} aria-hidden />
+                  </button>
+                </div>
+              ) : (
+                <div className="home-qty home-qty-static">
+                  <div className="home-qty-info">
+                    <span className="home-qty-main">
+                      <Ticket size={15} aria-hidden /> 1 Kare
+                    </span>
+                    <span className="home-qty-sub">{formatNumber(price)} kredi</span>
+                  </div>
+                </div>
+              )}
+
+              {joined ? (
+                <button
+                  type="button"
+                  className="home-cta"
+                  onClick={buyRandom}
+                  disabled={randomBusy || (!!me && !canSelect)}
+                >
+                  {randomBusy ? <Spinner size={20} /> : <Shuffle size={20} aria-hidden />} Rastgele Al
+                </button>
+              ) : (
+                <button type="button" className="home-cta" onClick={joinGame} disabled={joinBusy}>
+                  {joinBusy ? <Spinner size={20} /> : <Play size={20} aria-hidden />} Katıl
+                </button>
+              )}
+            </div>
+
+            {joined && round?.status === "open" && selectionOpen && (
+              <p className="home-joined-note">
+                <Check size={14} aria-hidden />
+                {purchaseOpen
+                  ? "Katıldınız — kare seçebilirsiniz. Karelere tıklayın veya rastgele alın."
                   : extraJoinLeft !== null
-                    ? `Ek katılım süresi: ${extraJoinLeft} sn. Yeni oyuncular hâlâ katılabilir; bu sürede kare seçimi kapalıdır. Süre bitince kare seçimi açılır.`
-                    : `Katılım aşaması: Satın alma henüz açılmadı. Oyuna Katıl ile katılın; en az ${minParticipants} katılımcıya ulaşıldığında ek katılım süresi başlar, süre bitince kare seçimi açılır. Katılım için süre sınırı yoktur.`}
+                    ? `Katıldınız — ek katılım süresi (${extraJoinLeft} sn).`
+                    : extraJoinEnded
+                      ? "Katıldınız — kare seçimi açılıyor."
+                      : "Katıldınız — katılımcı şartı bekleniyor."}
               </p>
-            )}
-            {round?.status === "open" && selectionOpen && purchaseOpen && (
-              <p className="border-b border-line bg-gold/10 px-3 py-2 text-sm font-semibold text-gold">
-                {joined
-                  ? "Satın alma işlemi açılmıştır — boş kareleri tıklayarak veya rastgele seçerek alabilirsiniz."
-                  : "Satın alma işlemi açılmıştır! Kare seçebilmek için önce Oyuna Katıl butonuna basın."}
-              </p>
-            )}
-            {!snapshot ? (
-              <Loading label="Oyun tablosu yükleniyor…" />
-            ) : !round ? (
-              <EmptyState title="Henüz el açılmadı" text="Turlar başlatıldığında oyun tablosu burada görünecek." />
-            ) : capacity <= 0 ? (
-              <EmptyState
-                title="Kutular henüz oluşturulmadı"
-                text={`Minimum ${formatNumber(minParticipants)} katılımcıya ulaşılınca kutular katılımcı sayısına göre oluşturulacak.`}
-              />
-            ) : (
-              <Board mode="zoom" {...boardProps} />
             )}
           </section>
+
+          <aside className="home-right" aria-label="Canlı oyuncular ve ödül havuzu">
+            <section className="home-side-card home-live" aria-label="Canlı oyuncular">
+              <h2 className="home-live-title">
+                <span className="home-live-dot" aria-hidden /> Canlı Oyuncular
+              </h2>
+              <p className="home-live-count">{formatNumber(participants)} Kişi</p>
+              {livePlayers.length ? (
+                <ul className="home-live-list">
+                  {livePlayers.map((player) => (
+                    <li key={player.name} className="home-live-row">
+                      <span className="home-live-avatar" style={{ background: avatarColor(player.name) }} aria-hidden>
+                        {initialsOf(player.name)}
+                      </span>
+                      <span className="home-live-name" title={maskUsername(player.name)}>
+                        {maskUsername(player.name)}
+                        {player.me && <small> Siz</small>}
+                      </span>
+                      <span className={`home-live-status ${player.won ? "won" : ""}`}>
+                        {player.won ? (
+                          <>
+                            <Trophy size={12} aria-hidden /> Kazandı
+                          </>
+                        ) : (
+                          <>
+                            <Ticket size={12} aria-hidden /> {player.cells} kare
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="home-live-empty">Henüz kare seçilmedi. İlk kareyi sen al!</p>
+              )}
+              {participants > livePlayers.length && (
+                <p className="home-live-more">+{formatNumber(participants - livePlayers.length)} katılımcı daha</p>
+              )}
+            </section>
+
+            <section id="odul-havuzu" className="home-side-card home-pool scroll-mt-24" aria-label="Ödül havuzu">
+              <h2 className="home-pool-title">Ödül Havuzu</h2>
+              <div className="home-pool-coins" aria-hidden>
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+              <div className="home-pool-amount">
+                {formatNumber(prize)}
+                <small>₺</small>
+              </div>
+              <p className="home-pool-sub">
+                {round ? `El #${round.id} · ${formatNumber(price)} kredi / kare` : "Yeni el bekleniyor"}
+              </p>
+            </section>
+          </aside>
+
+          <div className="home-winners-slot">
+            <InfoPanel winners={snapshot?.winners ?? []} todayWon={snapshot?.todayWon ?? 0} myName={myName} />
+          </div>
         </div>
 
-        <aside>
-          <InfoPanel
-            myCells={myCells}
-            winners={snapshot?.winners ?? []}
-            todayWon={snapshot?.todayWon ?? 0}
-            me={me}
+        {me?.role === "member" && (
+          <div className="home-chat-row">
+            <ChatPanel me={me} />
+          </div>
+        )}
+
+        {fullView && capacity > 0 && (
+          <div role="dialog" aria-label="Tüm tablo" className="fixed inset-0 z-[55] flex flex-col gap-2 bg-black p-2 md:p-3">
+            <div className="flex flex-wrap items-center gap-2 md:gap-4">
+              <span className="font-display font-bold text-gold">
+                <span className="max-sm:hidden">Tüm Tablo · </span>
+                {round ? `El #${round.id}` : "Oyun"}
+              </span>
+              <Countdown compact round={round} running={running} serverNow={serverNow} />
+              {/* Top right on phones, end of the toolbar on wider screens */}
+              <button type="button" className="btn btn-outline btn-sm ml-auto md:order-last" onClick={() => setFullView(false)}>
+                <X size={14} /> Kapat
+              </button>
+              <Legend />
+              {round?.status === "open" && selectionOpen && !joined && !purchaseOpen && joinButton(true)}
+              {round?.status === "open" && selectionOpen && joined && (
+                <span className="text-xs font-extrabold text-gold">Katıldınız</span>
+              )}
+              {randomControls(true)}
+            </div>
+            <div className="min-h-0 flex-1">
+              <Board mode="fit" {...boardProps} />
+            </div>
+          </div>
+        )}
+
+        {celebration && (
+          <WinnerOverlay
+            key={celebration.result.roundId}
+            result={celebration.result}
+            duration={celebration.duration}
+            myName={myName}
+            onClose={closeCelebration}
           />
-        </aside>
-      </div>
-
-      {fullView && capacity > 0 && (
-        <div role="dialog" aria-label="Tüm tablo" className="fixed inset-0 z-[55] flex flex-col gap-2 bg-black p-2 md:p-3">
-          <div className="flex flex-wrap items-center gap-2 md:gap-4">
-            <span className="font-display font-bold text-gold">
-              <span className="max-sm:hidden">Tüm Tablo · </span>
-              {round ? `El #${round.id}` : "Oyun"}
-            </span>
-            <Countdown compact round={round} running={running} serverNow={serverNow} />
-            {/* Top right on phones, end of the toolbar on wider screens */}
-            <button type="button" className="btn btn-outline btn-sm ml-auto md:order-last" onClick={() => setFullView(false)}>
-              <X size={14} /> Kapat
-            </button>
-            <Legend />
-            {round?.status === "open" && selectionOpen && !joined && !purchaseOpen && joinButton(true)}
-            {round?.status === "open" && selectionOpen && joined && (
-              <span className="text-xs font-extrabold text-gold">Katıldınız</span>
-            )}
-            {randomControls(true)}
-          </div>
-          <div className="min-h-0 flex-1">
-            <Board mode="fit" {...boardProps} />
-          </div>
-        </div>
-      )}
-
-      {celebration && (
-        <WinnerOverlay
-          key={celebration.result.roundId}
-          result={celebration.result}
-          duration={celebration.duration}
-          myName={myName}
-          onClose={closeCelebration}
-        />
-      )}
-    </main>
+        )}
+      </main>
+    </div>
   );
 }
