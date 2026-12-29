@@ -1,5 +1,6 @@
 import "@fontsource-variable/cinzel";
 import "@fontsource-variable/manrope";
+import "@fontsource-variable/nunito";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { unstable_rethrow } from "next/navigation";
@@ -16,7 +17,12 @@ export const metadata: Metadata = {
   description: "Eğlence kredisiyle oynanan çevrim içi tombala.",
 };
 
-export const viewport: Viewport = { themeColor: "#000000" };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#050a24",
+};
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const user = await getSessionUser().catch((error) => {

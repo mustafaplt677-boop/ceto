@@ -224,6 +224,83 @@ export function RegisterModal({ open, onClose }: { open: boolean; onClose: () =>
   );
 }
 
+export function LoginModal({
+  open,
+  onClose,
+  onRegister,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onRegister: () => void;
+}) {
+  const router = useRouter();
+  const { setMe } = useSession();
+  const toast = useToast();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!username.trim() || !password) return setError("Kullanıcı adı ve şifre girin.");
+    setBusy(true);
+    setError(null);
+    try {
+      const { user } = await api<{ user: SessionUser }>("/api/auth/login", { username, password });
+      setMe(user);
+      setUsername("");
+      setPassword("");
+      onClose();
+      toast.success(`Hoş geldiniz, ${user.username}.`);
+      router.refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Giriş Yap">
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        <Field
+          label="Kullanıcı Adı"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={username}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            setError(null);
+          }}
+        />
+        <Field
+          label="Şifre"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setError(null);
+          }}
+        />
+        <FormError message={error} />
+        <button type="submit" className="btn btn-gold w-full" disabled={busy}>
+          {busy && <Spinner size={14} />}
+          Giriş Yap
+        </button>
+        <p className="text-center text-xs text-ink/65">
+          Hesabınız yok mu?{" "}
+          <button type="button" className="font-extrabold text-gold underline" onClick={onRegister}>
+            Hızlıca Kayıt Olun
+          </button>
+        </p>
+      </form>
+    </Modal>
+  );
+}
+
 const EMPTY_PASSWORD = { currentPassword: "", newPassword: "", repeat: "" };
 
 export function PasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {

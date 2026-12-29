@@ -3,30 +3,45 @@
 import {
   BarChart3,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   Crown,
   Gift,
   Grid3x3,
   HelpCircle,
   Home,
+  Maximize,
   Megaphone,
+  MessageCircle,
   Minus,
   Play,
   Plus,
   Shuffle,
   Ticket,
+  Timer,
   Trophy,
-  UserPlus,
   UserRound,
   Users,
   X,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type TouchEvent as ReactTouchEvent,
+} from "react";
 import { useSession, useToast } from "@/components/providers";
-import { FOCUS_LOGIN_EVENT } from "@/components/TopBar";
-import { EmptyState, ErrorNote, Loading, Spinner } from "@/components/ui";
+import { FOCUS_LOGIN_EVENT, HomeGuestAuth, HomeUserMenu } from "@/components/TopBar";
+import { EmptyState, Loading, Spinner } from "@/components/ui";
 import { api } from "@/lib/client";
+import { displayName } from "@/lib/avatars";
 import {
   CELL_PRICE,
   DEFAULT_MIN_PARTICIPANTS,
@@ -35,12 +50,14 @@ import {
   WINNER_ANIMATION_MS,
 } from "@/lib/constants";
 import { formatDateTime, formatNumber, maskUsername } from "@/lib/format";
+import { PAYOUT_PLACE_LABELS } from "@/lib/payouts";
 import { Board } from "./Board";
 import { ChatPanel } from "./ChatPanel";
 import { Countdown } from "./Countdown";
 import { CroupierAssistant } from "./CroupierAssistant";
 import { InfoPanel } from "./InfoPanel";
 import { InfoTicker } from "./InfoTicker";
+import { Stage } from "./Stage";
 import { TombolaArt } from "./TombolaArt";
 import { useGameState, useServerClock, type Celebration } from "./useGameState";
 import { WinnerOverlay } from "./WinnerOverlay";
@@ -58,20 +75,13 @@ type LivePlayer = { name: string; cells: number; won: boolean; me: boolean };
 
 const NO_CELLS: ReadonlySet<number> = new Set();
 
-const HOME_MENU = [
-  { href: "#top", label: "Ana Sayfa", icon: Home, active: true },
-  { href: "#oyun-tablosu", label: "Turnuvalar", icon: Trophy, active: false },
-  { href: "#odul-havuzu", label: "Ödüller", icon: Gift, active: false },
-  { href: "#son-kazananlar", label: "Sıralama", icon: BarChart3, active: false },
-  { href: "#bilgilendirme", label: "SSS", icon: HelpCircle, active: false },
-] as const;
+const PAGES = ["Ana Sayfa", "Turnuvalar", "Ödüller", "Sıralama", "SSS"] as const;
+const PAGE_ICONS = [Home, Trophy, Gift, BarChart3, HelpCircle];
 
-const AVATAR_COLORS = ["#ff7a59", "#5b8cff", "#a45bff", "#27c7a2", "#ffb020", "#ef5da8", "#3bc9ff", "#6d7dff"];
+const AVATAR_COLORS = ["#ff7a59", "#3b82f6", "#a855f7", "#14b8a6", "#f59e0b", "#ec4899"];
 
 function avatarColor(name: string) {
-  let hash = 0;
-  for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+  return AVATAR_COLORS[[...name].reduce((total, char) => total + char.charCodeAt(0), 0) % AVATAR_COLORS.length];
 }
 
 function initialsOf(name: string) {
@@ -85,9 +95,90 @@ function dateTimeLines(ms: number | null | undefined): [string, string] {
   return [date ?? "—", time ?? ""];
 }
 
+function clock5(ms: number) {
+  if (!ms) return "";
+  const [, time] = formatDateTime(ms).split(" ");
+  return time ?? "";
+}
+
 function newRequestId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** Calls onStep(1) for a swipe to the left (next page) and onStep(-1) for a swipe to the right. */
+function useSwipe(onStep: (step: 1 | -1) => void, enabled: () => boolean) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+
+  // Coordinates in the stage's own axes, which differ from the screen's when it is rotated.
+  const point = (el: Element, x: number, y: number) =>
+    el.closest(".wt-stage")?.hasAttribute("data-rotated") ? { x: y, y: -x } : { x, y };
+
+  const begin = (target: EventTarget, el: Element, x: number, y: number) => {
+    swiped.current = false;
+    // Scrollable areas (winners strip, board, live list) and form fields keep their own gestures.
+    const origin = target as Element | null;
+    start.current =
+      !enabled() || origin?.closest?.(".track, input, textarea, select, .home-board-scroll, .live ul, [data-noswipe]")
+        ? null
+        : point(el, x, y);
+  };
+  const end = (el: Element, x: number, y: number) => {
+    if (!start.current) return;
+    const p = point(el, x, y);
+    const dx = p.x - start.current.x;
+    const dy = p.y - start.current.y;
+    start.current = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    swiped.current = true;
+    onStep(dx < 0 ? 1 : -1);
+  };
+
+  return {
+    onTouchStart: (e: ReactTouchEvent) => {
+      if (e.touches.length > 1) start.current = null;
+      else begin(e.target, e.currentTarget, e.touches[0].clientX, e.touches[0].clientY);
+    },
+    onTouchEnd: (e: ReactTouchEvent) => end(e.currentTarget, e.changedTouches[0].clientX, e.changedTouches[0].clientY),
+    onTouchCancel: () => {
+      start.current = null;
+    },
+    onPointerDown: (e: ReactPointerEvent) => {
+      if (e.pointerType === "mouse" && e.button === 0) begin(e.target, e.currentTarget, e.clientX, e.clientY);
+    },
+    onPointerUp: (e: ReactPointerEvent) => {
+      if (e.pointerType === "mouse") end(e.currentTarget, e.clientX, e.clientY);
+    },
+    // A mouse drag that changed the page must not also press the button under it.
+    onClickCapture: (e: ReactMouseEvent) => {
+      if (!swiped.current) return;
+      swiped.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+  };
+}
+
+function SubPage({ index, page, go, children }: { index: number; page: number; go: (page: number) => void; children: ReactNode }) {
+  return (
+    <div className="page sub" inert={page !== index}>
+      <div className="sub-head">
+        <button type="button" onClick={() => go(index - 1)}>
+          <ChevronLeft size={16} aria-hidden /> {PAGES[index - 1]}
+        </button>
+        <h2>{PAGES[index]}</h2>
+        <button
+          type="button"
+          onClick={() => go(index + 1)}
+          style={{ visibility: index < PAGES.length - 1 ? "visible" : "hidden" }}
+        >
+          {PAGES[index + 1]} <ChevronRight size={16} aria-hidden />
+        </button>
+      </div>
+      {children}
+    </div>
+  );
 }
 
 function Legend() {
@@ -98,10 +189,10 @@ function Legend() {
     ["Kazanan", "win"],
   ];
   return (
-    <ul className="home-legend" aria-label="Kare durumları">
+    <ul className="wt-legend" aria-label="Kare durumları">
       {items.map(([label, tone]) => (
         <li key={tone}>
-          <span className={`home-legend-swatch ${tone}`} aria-hidden />
+          <span className={`wt-legend-swatch ${tone}`} aria-hidden />
           {label}
         </li>
       ))}
@@ -118,6 +209,8 @@ export function GameScreen() {
   const [randomBusy, setRandomBusy] = useState(false);
   const [joinBusy, setJoinBusy] = useState(false);
   const [fullView, setFullView] = useState(false);
+  const [page, setPage] = useState(0);
+  const [chatOpen, setChatOpen] = useState(false);
 
   const onDrawn = useCallback((result: Celebration, remaining: number) => {
     if (remaining > 1_200) {
@@ -146,6 +239,7 @@ export function GameScreen() {
   const canSelect = selectionOpen && purchaseOpen && joined;
   const winningCell = round?.status === "drawn" ? round.winningCell : null;
   const myName = me?.username ?? null;
+  const soldCount = owners.size;
   const participantCount = new Set(owners.values()).size;
   const participants = round?.participants ?? participantCount;
   const minParticipants = round?.minParticipants ?? DEFAULT_MIN_PARTICIPANTS;
@@ -155,6 +249,12 @@ export function GameScreen() {
   const qtyIndex = RANDOM_QUANTITIES.indexOf(quantity as (typeof RANDOM_QUANTITIES)[number]);
   const [startDate, startTime] = dateTimeLines(round?.startedAt);
   const [endDate, endTime] = dateTimeLines(round?.endsAt);
+  const progressWidth = `${Math.min(100, (participants / Math.max(1, minParticipants)) * 100)}%`;
+
+  const swipe = useSwipe(
+    (step) => setPage((current) => Math.min(PAGES.length - 1, Math.max(0, current + step))),
+    () => !fullView && !chatOpen,
+  );
 
   const myCells = useMemo(
     () =>
@@ -180,6 +280,18 @@ export function GameScreen() {
       )
       .slice(0, 14);
   }, [owners, round?.status, round?.winningCell, myName]);
+
+  const ranking = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const winner of snapshot?.winners ?? []) {
+      totals.set(winner.username, (totals.get(winner.username) ?? 0) + winner.prize);
+    }
+    return [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  }, [snapshot?.winners]);
+  const rankingRounds = useMemo(
+    () => new Set((snapshot?.winners ?? []).map((winner) => winner.roundId)).size,
+    [snapshot?.winners],
+  );
 
   /** Explains why buying is not possible; returns true when it is. */
   function canBuy(count: number) {
@@ -322,6 +434,11 @@ export function GameScreen() {
     setQuantity(RANDOM_QUANTITIES[next]);
   }
 
+  function quickPlay() {
+    if (joined) void buyRandom();
+    else void joinGame();
+  }
+
   async function copyInvite() {
     const link = typeof window !== "undefined" ? window.location.origin : "";
     try {
@@ -333,6 +450,16 @@ export function GameScreen() {
       }
     } catch {
       toast.info(`Davet bağlantısı: ${link}`);
+    }
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else if (document.documentElement.requestFullscreen) {
+      void document.documentElement.requestFullscreen();
+    } else {
+      toast.info("Bu tarayıcıda tam ekran için Ana Ekrana Ekle'yi kullanın.");
     }
   }
 
@@ -354,18 +481,16 @@ export function GameScreen() {
     };
   }, [fullView]);
 
-  const randomControls = (compact: boolean) => (
-    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-      <div className="flex shrink-0 overflow-hidden rounded-md border border-line" role="group" aria-label="Rastgele kare adedi">
+  const randomControls = () => (
+    <div className="wt-random">
+      <div className="wt-qty-group" role="group" aria-label="Rastgele kare adedi">
         {RANDOM_QUANTITIES.map((n) => (
           <button
             key={n}
             type="button"
             aria-pressed={quantity === n}
             onClick={() => setQuantity(n)}
-            className={`${compact ? "h-8 w-8 text-xs" : "h-10 w-8 text-sm sm:w-10"} font-extrabold ${
-              quantity === n ? "bg-gold text-black" : "text-ink hover:bg-gold/10"
-            }`}
+            className={quantity === n ? "on" : ""}
           >
             {n}
           </button>
@@ -373,25 +498,19 @@ export function GameScreen() {
       </div>
       <button
         type="button"
-        className={`btn btn-gold flex-1 max-sm:!gap-1 max-sm:!px-2 max-sm:!text-[13px] sm:flex-none ${compact ? "btn-sm" : "!h-10"}`}
-        onClick={buyRandom}
+        className="gold-pill wt-random-btn"
+        onClick={() => void buyRandom()}
         disabled={randomBusy || (!!me && !canSelect)}
       >
-        {randomBusy ? <Spinner size={15} /> : <Shuffle size={15} />}
-        Rastgele al
-        <span className="font-semibold opacity-70">· {quantity * price} kredi</span>
+        {randomBusy ? <Spinner size={13} /> : <Shuffle size={13} aria-hidden />}
+        Rastgele al · {formatNumber(quantity * price)} kredi
       </button>
     </div>
   );
 
-  const joinButton = (compact: boolean) => (
-    <button
-      type="button"
-      className={`btn btn-gold ${compact ? "btn-sm" : "!h-10 !px-4 !text-sm"}`}
-      onClick={joinGame}
-      disabled={joinBusy}
-    >
-      {joinBusy ? <Spinner size={compact ? 14 : 16} /> : <UserRound size={compact ? 14 : 16} />}
+  const joinButton = () => (
+    <button type="button" className="btn btn-gold btn-sm" onClick={() => void joinGame()} disabled={joinBusy}>
+      {joinBusy ? <Spinner size={13} /> : <UserRound size={13} aria-hidden />}
       Oyuna Katıl
     </button>
   );
@@ -418,441 +537,613 @@ export function GameScreen() {
             ? "Ek katılım süresi doldu; kare seçimi açılıyor…"
             : "Katılım açık; yeterli katılımcıya ulaşılınca ek katılım süresi başlar.";
 
+  const joinedNote = purchaseOpen
+    ? "Katıldınız — kare seçebilirsiniz. Karelere tıklayın veya rastgele alın."
+    : extraJoinLeft !== null
+      ? `Katıldınız — ek katılım süresi (${extraJoinLeft} sn).`
+      : extraJoinEnded
+        ? "Katıldınız — kare seçimi açılıyor."
+        : "Katıldınız — katılımcı şartı bekleniyor.";
+
+  const stripMessage = joined && round?.status === "open" && selectionOpen ? joinedNote : progressMessage;
+  const stripReady = joined ? purchaseOpen : remainingNeeded === 0;
+  const winners = snapshot?.winners ?? [];
+
+  const progressBlock = (extraClass = "") => (
+    <div className={`wt-progress ${extraClass}`} aria-label="Katılımcı ilerlemesi">
+      <div className="wt-progress-top">
+        <span>
+          <Users size={11} aria-hidden /> Katılımcı
+        </span>
+        <strong aria-live="polite">
+          {formatNumber(participants)} / {formatNumber(minParticipants)}
+        </strong>
+      </div>
+      <div className="wt-progress-bar" title="Katılımcı ilerlemesi">
+        <span className={remainingNeeded === 0 ? "is-full" : ""} style={{ width: progressWidth }} />
+      </div>
+      <p className={stripReady ? "is-ready" : ""} title={stripMessage}>
+        {stripMessage}
+      </p>
+    </div>
+  );
+
   return (
-    <div id="top" className="home-page">
-      <main className="home-root mx-auto w-full max-w-[1480px] px-3 py-4 md:px-5 lg:py-5">
-        <h1 className="sr-only">WoltTombala oyun ekranı</h1>
-
-        {offline && (
-          <div className="mb-3 overflow-hidden rounded-lg">
-            <ErrorNote message="Sunucu bağlantısı kesildi, yeniden deneniyor…" onRetry={refresh} />
+    <Stage>
+      <main className="game" id="top">
+        <header className="topbar">
+          <div className="brand">
+            <span className="brand-ball">
+              <Crown size={13} aria-hidden />
+              <b>7</b>
+            </span>
+            Wolt <em>Tombala</em>
           </div>
-        )}
+          <nav aria-label="Sayfalar">
+            {PAGES.map((label, index) => {
+              const Icon = PAGE_ICONS[index];
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className={page === index ? "on" : ""}
+                  aria-current={page === index ? "page" : undefined}
+                  onClick={() => setPage(index)}
+                >
+                  <Icon size={15} aria-hidden /> {label}
+                </button>
+              );
+            })}
+          </nav>
+          {me?.role === "member" && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setChatOpen(true)}
+              aria-label="Üye sohbeti"
+              title="Üye sohbeti"
+            >
+              <MessageCircle size={15} aria-hidden />
+            </button>
+          )}
+          <button type="button" className="icon-btn" onClick={toggleFullscreen} aria-label="Tam ekran" title="Tam ekran">
+            <Maximize size={15} aria-hidden />
+          </button>
+          {me ? <HomeUserMenu user={me} /> : <HomeGuestAuth />}
+        </header>
 
-        <section className="home-top" aria-label="Wolt Tombala tanıtım ve bilgilendirme">
-          <div className="home-hero">
-            <div className="home-hero-copy">
-              <span className="home-hero-kicker">Canlı Tombala Heyecanı</span>
-              <h2 className="home-hero-title">
-                Wolt <em>Tombala</em>
-              </h2>
-              <p className="home-hero-slogan">Şansını Dene, Ödülü Kap!</p>
-            </div>
-            <div className="home-hero-jackpot">
-              <Crown className="home-jackpot-crown" size={36} aria-hidden />
-              <span className="home-jackpot-label">Büyük Ödül</span>
-              <strong className="home-jackpot-value">
-                {formatNumber(prize)}
-                <small>₺</small>
-              </strong>
-              <a href="#oyun-tablosu" className="home-hero-cta">
-                <Play size={16} aria-hidden /> Hemen Oyna!
-              </a>
-            </div>
-          </div>
-
-          <div id="bilgilendirme" className="home-assistant home-top-assistant scroll-mt-24">
-            {!assistant.hidden ? (
-              <CroupierAssistant
-                ready={!!snapshot}
-                round={round}
-                now={now}
-                owners={owners}
-                myName={myName}
-                myCellCount={myCells.length}
-                prize={prize}
-                price={price}
-                participants={participants}
-                minParticipants={minParticipants}
-                running={running}
-                maintenance={maintenance}
-                lastCancelled={lastCancelled}
-                user={me}
-                joinBusy={joinBusy}
-                selectionOpen={selectionOpen}
-                canSelect={canSelect}
-                voiceAllowed={assistant.voice}
-                rules={snapshot?.rules ?? []}
-                infoUrl={snapshot?.infoUrl ?? ""}
-                onJoin={joinGame}
-                onOpenBoard={() => setFullView(true)}
-                onFocusBoard={() =>
-                  document.getElementById("oyun-tablosu")?.scrollIntoView({ behavior: "smooth", block: "start" })
-                }
-              />
-            ) : (
-              <section aria-label="Bilgilendirme" className="home-side-card home-ticker-card">
-                <div className="flex items-center gap-2">
-                  <Megaphone size={14} className="shrink-0 text-gold" aria-hidden />
-                  <span className="text-[11px] font-extrabold tracking-[0.12em] text-gold uppercase">Bilgilendirme</span>
+        <div className="pages" {...swipe}>
+          <div className="slider" style={{ transform: `translateX(-${page * 100}%)` }}>
+            {/* ---------- Ana Sayfa ---------- */}
+            <div className="page home" inert={page !== 0}>
+              <section className="hero" aria-label="Wolt Tombala">
+                <div className="hero-title">
+                  <h1>
+                    Wolt <em>Tombala</em>
+                  </h1>
+                  <p>Şansını Dene, Ödülü Kap!</p>
                 </div>
-                <div className="mt-1 rounded-md border border-line/60 bg-black/25 px-2.5 py-1.5">
-                  <InfoTicker rules={snapshot?.rules ?? []} infoUrl={snapshot?.infoUrl ?? ""} />
+                <div className="jackpot">
+                  <Crown className="jackpot-crown" size={24} aria-hidden />
+                  <span>Büyük Ödül</span>
+                  <strong>{formatNumber(prize)}₺</strong>
+                  <button type="button" onClick={quickPlay} disabled={joinBusy || randomBusy}>
+                    Hemen Oyna!
+                  </button>
                 </div>
               </section>
-            )}
-          </div>
-        </section>
 
-        <div className="home-layout">
-          <aside className="home-left" aria-label="Oyun menüsü ve bilgileri">
-            <section className="home-side-card home-menu">
-              <nav aria-label="Sayfa bölümleri">
-                <ul>
-                  {HOME_MENU.map(({ href, label, icon: Icon, active }) => (
-                    <li key={href}>
-                      <a href={href} className={`home-menu-link ${active ? "is-active" : ""}`} aria-current={active ? "page" : undefined}>
-                        <span className="home-menu-icon">
-                          <Icon size={16} aria-hidden />
-                        </span>
-                        {label}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            </section>
-
-            <section className="home-invite">
-              <div className="home-invite-gift" aria-hidden>
-                <Gift size={40} />
-              </div>
-              <h2>Davet Et</h2>
-              <p>Bonus Kazan!</p>
-              <button type="button" className="home-invite-btn" onClick={() => void copyInvite()}>
-                <UserPlus size={15} aria-hidden /> Davet Et
-              </button>
-            </section>
-
-            <section className="home-side-card home-info">
-              <h2 className="home-card-title">
-                <Zap size={15} aria-hidden /> Oyun Bilgileri
-              </h2>
-              <dl className="home-info-list">
-                <div className="home-info-row">
-                  <span className="home-info-icon">
-                    <Trophy size={15} aria-hidden />
+              <aside className="left" aria-label="Davet ve oyun bilgileri">
+                <section className="card invite">
+                  <span className="invite-gift" aria-hidden>
+                    🎁
                   </span>
                   <div>
-                    <dt>Aktif Oyun</dt>
-                    <dd className="text-gold">#{round?.id ?? "—"}</dd>
+                    Davet Et
+                    <br />
+                    Arkadaşını Çağır!
                   </div>
-                </div>
-                <div className="home-info-row">
-                  <span className="home-info-icon">
-                    <Clock3 size={15} aria-hidden />
-                  </span>
-                  <div>
-                    <dt>Başlangıç</dt>
-                    <dd>
-                      {startDate}
-                      {startTime && <small>{startTime}</small>}
-                    </dd>
-                  </div>
-                </div>
-                <div className="home-info-row">
-                  <span className="home-info-icon">
-                    <Clock3 size={15} aria-hidden />
-                  </span>
-                  <div>
-                    <dt>Bitiş</dt>
-                    <dd>
-                      {endDate}
-                      {endTime && <small>{endTime}</small>}
-                    </dd>
-                  </div>
-                </div>
-                <div className="home-info-row">
-                  <span className="home-info-icon">
-                    <Users size={15} aria-hidden />
-                  </span>
-                  <div>
-                    <dt>Kişi Sayısı</dt>
-                    <dd className="text-gold">{formatNumber(participants)}</dd>
-                    <small className="home-info-goal">Hedef: {formatNumber(minParticipants)} katılımcı</small>
-                  </div>
-                </div>
-              </dl>
-            </section>
-
-            <section className="home-side-card home-mycells">
-              <h2 className="home-card-title">
-                <Ticket size={15} aria-hidden /> Karelerim
-                <span className="home-count-pill">{myCells.length}</span>
-              </h2>
-              {myCells.length ? (
-                <>
-                  <div className="home-mycell-list">
-                    {myCells.map((cell) => (
-                      <span key={cell}>{cell}</span>
-                    ))}
-                  </div>
-                  <p className="home-mycells-total">{formatNumber(myCells.length * price)} kredi</p>
-                </>
-              ) : (
-                <p className="home-side-empty">
-                  {me ? "Henüz kare almadınız." : "Karelerinizi görmek için giriş yapın."}
-                </p>
-              )}
-            </section>
-
-            <div className="home-float-ball" aria-hidden>
-              33
-            </div>
-          </aside>
-
-          <section id="oyun-tablosu" className="home-game scroll-mt-24" aria-label="Oyun tablosu">
-            <div className="home-game-head">
-              <Countdown variant="hero" round={round} running={running} serverNow={serverNow} />
-              <div className="home-game-head-side">
-                <span className="home-round-badge">
-                  Oyun No: <strong>#{round?.id ?? "—"}</strong>
-                </span>
-                <button
-                  type="button"
-                  className="home-fullbtn"
-                  onClick={() => setFullView(true)}
-                  disabled={!snapshot || capacity <= 0}
-                  title="Tüm tabloyu tam ekran göster"
-                >
-                  <Grid3x3 size={15} aria-hidden /> Tüm Tablo
-                </button>
-              </div>
-            </div>
-
-            {(maintenance.active || cancelledRecently || (snapshot && !running)) && (
-              <div className="home-alerts">
-                {maintenance.active && (
-                  <p role="alert" className="home-alert danger">
-                    Bakım modu: {maintenance.message || "Sistem bakım çalışmasında. Kısa süre sonra tekrar deneyin."}
-                  </p>
-                )}
-                {cancelledRecently && lastCancelled && (
-                  <p role="status" className="home-alert info">
-                    El #{lastCancelled.roundId} iptal edildi; yeni el başlatıldı.
-                  </p>
-                )}
-                {snapshot && !running && (
-                  <p className="home-alert info">
-                    Turlar yönetici tarafından durduruldu.
-                    {round && " Devam eden el tamamlandıktan sonra yeni el açılmaz."}
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="home-progress">
-              <div className="home-progress-top">
-                <span className="home-progress-title">
-                  <Users size={15} aria-hidden /> Oyuna Katılan Katılımcılar
-                </span>
-                <strong className="home-progress-count" aria-live="polite">
-                  {participants} / {minParticipants} KATILIMCI
-                </strong>
-              </div>
-              <div className="home-progress-bar" title="Katılımcı ilerlemesi">
-                <span
-                  className={remainingNeeded === 0 ? "is-full" : ""}
-                  style={{ width: `${Math.min(100, (participants / Math.max(1, minParticipants)) * 100)}%` }}
-                />
-              </div>
-              <p className={`home-progress-msg ${remainingNeeded === 0 ? "is-ready" : ""}`}>{progressMessage}</p>
-              <p className="home-progress-meta">
-                Tablo kapasitesi: <strong>{formatNumber(capacity)} kare</strong>
-                {round?.maxBoxesPerPlayer !== null && round?.maxBoxesPerPlayer !== undefined
-                  ? ` · Oyuncu başına en fazla ${formatNumber(round.maxBoxesPerPlayer)} kare`
-                  : ""}
-                {" · "}Katılımcı sayısı arttıkça tablo otomatik büyür.
-              </p>
-            </div>
-
-            <div className="home-game-body">
-              <div className="home-tombola">
-                <TombolaArt />
-              </div>
-
-              <div className="home-board-wrap">
-                <div className="home-board-head">
-                  <h3 className="home-board-title">
-                    Kareler <span>· {formatNumber(capacity)} kare · kare {price} kredi</span>
-                  </h3>
-                  <Legend />
-                </div>
-                {!snapshot ? (
-                  <Loading label="Oyun tablosu yükleniyor…" />
-                ) : !round ? (
-                  <EmptyState title="Henüz el açılmadı" text="Turlar başlatıldığında oyun tablosu burada görünecek." />
-                ) : capacity <= 0 ? (
-                  <EmptyState
-                    title="Kutular henüz oluşturulmadı"
-                    text={`Minimum ${formatNumber(minParticipants)} katılımcıya ulaşılınca kutular katılımcı sayısına göre oluşturulacak.`}
-                  />
-                ) : (
-                  <Board mode="page" {...boardProps} />
-                )}
-              </div>
-            </div>
-
-            <div className="home-buybar">
-              {joined ? (
-                <div className="home-qty" role="group" aria-label="Rastgele kare adedi">
-                  <button
-                    type="button"
-                    className="home-qty-btn"
-                    onClick={() => stepQuantity(-1)}
-                    disabled={qtyIndex <= 0}
-                    aria-label="Kare adedini azalt"
-                  >
-                    <Minus size={20} aria-hidden />
+                  <button type="button" className="gold-pill" onClick={() => void copyInvite()}>
+                    Davet Et
                   </button>
-                  <div className="home-qty-info">
-                    <span className="home-qty-main">
-                      <Ticket size={15} aria-hidden /> {quantity} Kare
-                    </span>
-                    <span className="home-qty-sub">{formatNumber(quantity * price)} kredi</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="home-qty-btn"
-                    onClick={() => stepQuantity(1)}
-                    disabled={qtyIndex >= RANDOM_QUANTITIES.length - 1}
-                    aria-label="Kare adedini artır"
-                  >
-                    <Plus size={20} aria-hidden />
-                  </button>
-                </div>
-              ) : (
-                <div className="home-qty home-qty-static">
-                  <div className="home-qty-info">
-                    <span className="home-qty-main">
-                      <Ticket size={15} aria-hidden /> 1 Kare
-                    </span>
-                    <span className="home-qty-sub">{formatNumber(price)} kredi</span>
-                  </div>
-                </div>
-              )}
-
-              {joined ? (
-                <button
-                  type="button"
-                  className="home-cta"
-                  onClick={buyRandom}
-                  disabled={randomBusy || (!!me && !canSelect)}
-                >
-                  {randomBusy ? <Spinner size={20} /> : <Shuffle size={20} aria-hidden />} Rastgele Al
-                </button>
-              ) : (
-                <button type="button" className="home-cta" onClick={joinGame} disabled={joinBusy}>
-                  {joinBusy ? <Spinner size={20} /> : <Play size={20} aria-hidden />} Katıl
-                </button>
-              )}
-            </div>
-
-            {joined && round?.status === "open" && selectionOpen && (
-              <p className="home-joined-note">
-                <Check size={14} aria-hidden />
-                {purchaseOpen
-                  ? "Katıldınız — kare seçebilirsiniz. Karelere tıklayın veya rastgele alın."
-                  : extraJoinLeft !== null
-                    ? `Katıldınız — ek katılım süresi (${extraJoinLeft} sn).`
-                    : extraJoinEnded
-                      ? "Katıldınız — kare seçimi açılıyor."
-                      : "Katıldınız — katılımcı şartı bekleniyor."}
-              </p>
-            )}
-          </section>
-
-          <aside className="home-right" aria-label="Canlı oyuncular ve ödül havuzu">
-            <section className="home-side-card home-live" aria-label="Canlı oyuncular">
-              <h2 className="home-live-title">
-                <span className="home-live-dot" aria-hidden /> Canlı Oyuncular
-              </h2>
-              <p className="home-live-count">{formatNumber(participants)} Kişi</p>
-              {livePlayers.length ? (
-                <ul className="home-live-list">
-                  {livePlayers.map((player) => (
-                    <li key={player.name} className="home-live-row">
-                      <span className="home-live-avatar" style={{ background: avatarColor(player.name) }} aria-hidden>
-                        {initialsOf(player.name)}
-                      </span>
-                      <span className="home-live-name" title={maskUsername(player.name)}>
-                        {maskUsername(player.name)}
-                        {player.me && <small> Siz</small>}
-                      </span>
-                      <span className={`home-live-status ${player.won ? "won" : ""}`}>
-                        {player.won ? (
+                </section>
+                <section className="card info">
+                  <h2>
+                    <Zap size={15} aria-hidden /> Oyun Bilgileri
+                  </h2>
+                  <dl>
+                    <div>
+                      <Trophy size={17} aria-hidden />
+                      <dt>Aktif Oyun</dt>
+                      <dd className="gold">#{round?.id ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <Clock3 size={17} aria-hidden />
+                      <dt>Başlangıç</dt>
+                      <dd>
+                        {startDate}
+                        {startTime && (
                           <>
-                            <Trophy size={12} aria-hidden /> Kazandı
-                          </>
-                        ) : (
-                          <>
-                            <Ticket size={12} aria-hidden /> {player.cells} kare
+                            <br />
+                            {startTime}
                           </>
                         )}
-                      </span>
+                      </dd>
+                    </div>
+                    <div>
+                      <Timer size={17} aria-hidden />
+                      <dt>{round?.status === "drawn" ? "Çekiliş" : "Bitiş"}</dt>
+                      <dd>
+                        {endDate}
+                        {endTime && (
+                          <>
+                            <br />
+                            {endTime}
+                          </>
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <Users size={17} aria-hidden />
+                      <dt>Kişi Sayısı</dt>
+                      <dd className="gold">{formatNumber(participants)}</dd>
+                    </div>
+                  </dl>
+                </section>
+              </aside>
+
+              <section id="oyun-tablosu" className="board-panel" aria-label="Oyun tablosu">
+                <div className="machine" aria-hidden>
+                  <TombolaArt />
+                </div>
+                <div className="play">
+                  <div className="play-head">
+                    <Countdown round={round} running={running} serverNow={serverNow} />
+                    <span className="round-no">
+                      Oyun No: <b>#{round?.id ?? "—"}</b>
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-btn wt-fullbtn"
+                      onClick={() => setFullView(true)}
+                      disabled={!snapshot || capacity <= 0}
+                      aria-label="Tüm tabloyu göster"
+                      title="Tüm tabloyu göster"
+                    >
+                      <Grid3x3 size={15} aria-hidden />
+                    </button>
+                  </div>
+
+                  {progressBlock()}
+
+                  {(maintenance.active || cancelledRecently || (snapshot && !running)) && (
+                    <div className="wt-alerts">
+                      {maintenance.active && (
+                        <p role="alert" className="wt-alert danger">
+                          Bakım modu: {maintenance.message || "Sistem bakım çalışmasında. Kısa süre sonra tekrar deneyin."}
+                        </p>
+                      )}
+                      {cancelledRecently && lastCancelled && (
+                        <p role="status" className="wt-alert info">
+                          El #{lastCancelled.roundId} iptal edildi; yeni el başlatıldı.
+                        </p>
+                      )}
+                      {snapshot && !running && (
+                        <p className="wt-alert info">
+                          Turlar yönetici tarafından durduruldu.
+                          {round && " Devam eden el tamamlandıktan sonra yeni el açılmaz."}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {!snapshot ? (
+                    <div className="wt-board-state">
+                      <Loading label="Oyun tablosu yükleniyor…" />
+                    </div>
+                  ) : !round ? (
+                    <div className="wt-board-state">
+                      <EmptyState title="Henüz el açılmadı" text="Turlar başlatıldığında oyun tablosu burada görünecek." />
+                    </div>
+                  ) : capacity <= 0 ? (
+                    <div className="wt-board-state">
+                      <EmptyState
+                        title="Kutular henüz oluşturulmadı"
+                        text={`Minimum ${formatNumber(minParticipants)} katılımcıya ulaşılınca kutular katılımcı sayısına göre oluşturulacak.`}
+                      />
+                    </div>
+                  ) : (
+                    <Board mode="page" {...boardProps} />
+                  )}
+
+                  <div className="buybar">
+                    {joined ? (
+                      <div className="stepper" role="group" aria-label="Rastgele kare adedi">
+                        <button
+                          type="button"
+                          onClick={() => stepQuantity(-1)}
+                          disabled={qtyIndex <= 0}
+                          aria-label="Kare adedini azalt"
+                        >
+                          <Minus size={18} aria-hidden />
+                        </button>
+                        <span>
+                          <b>
+                            <Ticket size={13} aria-hidden /> {quantity} Kare
+                          </b>
+                          <small>{formatNumber(quantity * price)} kredi</small>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => stepQuantity(1)}
+                          disabled={qtyIndex >= RANDOM_QUANTITIES.length - 1}
+                          aria-label="Kare adedini artır"
+                        >
+                          <Plus size={18} aria-hidden />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="stepper is-static">
+                        <span>
+                          <b>
+                            <Ticket size={13} aria-hidden /> 1 Kare
+                          </b>
+                          <small>{formatNumber(price)} kredi</small>
+                        </span>
+                      </div>
+                    )}
+                    {joined ? (
+                      <button
+                        type="button"
+                        className="cta"
+                        onClick={() => void buyRandom()}
+                        disabled={randomBusy || (!!me && !canSelect)}
+                      >
+                        {randomBusy ? <Spinner size={20} /> : <Shuffle size={20} aria-hidden />} Rastgele Al
+                      </button>
+                    ) : (
+                      <button type="button" className="cta" onClick={() => void joinGame()} disabled={joinBusy}>
+                        {joinBusy ? <Spinner size={20} /> : <Play size={20} aria-hidden />} Katıl
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <aside className="right" aria-label="Canlı oyuncular ve ödül havuzu">
+                <section className="card live" aria-label="Canlı oyuncular">
+                  <h2>
+                    <i aria-hidden /> Canlı Oyuncular
+                  </h2>
+                  <p>
+                    {formatNumber(participants)} kişi · {formatNumber(soldCount)}/{formatNumber(capacity)} kare
+                  </p>
+                  <ul>
+                    {livePlayers.length === 0 && <li className="wt-live-empty">Henüz kare seçilmedi. İlk kareyi sen al!</li>}
+                    {livePlayers.map((player) => (
+                      <li key={player.name}>
+                        <span className="wt-avatar" style={{ background: avatarColor(player.name) }} aria-hidden>
+                          {initialsOf(player.name)}
+                        </span>
+                        <span title={maskUsername(player.name)}>
+                          {player.me && me ? displayName(me.nickname, me.username) : maskUsername(player.name)}
+                          <small>
+                            {player.won ? "Kazandı" : `${player.cells} kare`}
+                            {player.me && !player.won ? " · Siz" : ""}
+                          </small>
+                        </span>
+                        {player.won ? (
+                          <Trophy size={15} aria-hidden />
+                        ) : (
+                          <Ticket size={15} aria-hidden />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {participants > livePlayers.length && (
+                    <p className="wt-live-more">+{formatNumber(participants - livePlayers.length)} katılımcı daha</p>
+                  )}
+                </section>
+                <section id="odul-havuzu" className="card pool" aria-label="Ödül havuzu">
+                  <h2>Ödül Havuzu</h2>
+                  <span aria-hidden>💰</span>
+                  <strong>{formatNumber(prize)}₺</strong>
+                </section>
+              </aside>
+
+              <InfoPanel winners={winners} todayWon={snapshot?.todayWon ?? 0} myName={myName} />
+            </div>
+
+            {/* ---------- Turnuvalar ---------- */}
+            <SubPage index={1} page={page} go={setPage}>
+              <div className="tiles">
+                <article className="tile highlight wt-turnuva">
+                  <h3>Aktif El #{round?.id ?? "—"}</h3>
+                  {round ? (
+                    <Countdown round={round} running={running} serverNow={serverNow} />
+                  ) : (
+                    <p>Henüz aktif bir el yok.</p>
+                  )}
+                  <p className="wt-turnuva-meta">
+                    {formatNumber(soldCount)}/{formatNumber(capacity)} kare dolu · {formatNumber(participants)} oyuncu · Kare{" "}
+                    {formatNumber(price)} kredi
+                  </p>
+                  {progressBlock("is-wide")}
+                  <p className="wt-turnuva-meta">
+                    Tablo kapasitesi: <strong>{formatNumber(capacity)} kare</strong>
+                    {round?.maxBoxesPerPlayer !== null && round?.maxBoxesPerPlayer !== undefined
+                      ? ` · Oyuncu başına en fazla ${formatNumber(round.maxBoxesPerPlayer)} kare`
+                      : ""}
+                    {" · "}Katılımcı sayısı arttıkça tablo otomatik büyür.
+                  </p>
+                  <div className="wt-turnuva-actions">
+                    <button type="button" className="gold-pill" onClick={() => setPage(0)}>
+                      Oyuna Git
+                    </button>
+                    {!joined && round?.status === "open" && selectionOpen && joinButton()}
+                  </div>
+                </article>
+                <article className="tile wide wt-list-tile">
+                  <h3>Geçmiş Eller</h3>
+                  {winners.length === 0 ? (
+                    <p>Henüz tamamlanan el yok.</p>
+                  ) : (
+                    <ul>
+                      {winners.map((w, index) => (
+                        <li key={`${w.roundId}-${w.place}-${w.username}-${w.cell}-${index}`}>
+                          <span>
+                            El #{w.roundId} · {w.username === myName ? "Siz" : maskUsername(displayName(w.nickname, w.username))}
+                            {w.cell > 0 ? ` · Kare ${w.cell}` : ""} ·{" "}
+                            {w.place === "full" ? "Tam İsabet" : PAYOUT_PLACE_LABELS[w.place]}
+                            {w.at > 0 ? ` · ${clock5(w.at)}` : ""}
+                          </span>
+                          <b>+{formatNumber(w.prize)}₺</b>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              </div>
+            </SubPage>
+
+            {/* ---------- Ödüller ---------- */}
+            <SubPage index={2} page={page} go={setPage}>
+              <div className="tiles is-column">
+                <div className="tile-row">
+                  <article className="tile highlight">
+                    <span className="emoji" aria-hidden>
+                      🏆
+                    </span>
+                    <h3>Büyük Ödül</h3>
+                    <strong>{formatNumber(prize)}₺</strong>
+                    <p>Her elde dağıtım algoritmasına göre kazananlara verilir; tam isabet çıkmazsa teselli ikramiyesi dağıtılır.</p>
+                  </article>
+                  <article className="tile">
+                    <span className="emoji" aria-hidden>
+                      🎟️
+                    </span>
+                    <h3>Kare Bedeli</h3>
+                    <strong>{formatNumber(price)} kredi</strong>
+                    <p>Ne kadar çok kare, o kadar çok şans. Kareler seçim açıldığında tıklanarak veya rastgele alınabilir.</p>
+                  </article>
+                  <article className="tile">
+                    <span className="emoji" aria-hidden>
+                      💰
+                    </span>
+                    <h3>Ödül Havuzu</h3>
+                    <strong>{formatNumber(prize)}₺</strong>
+                    <p>
+                      Bugün dağıtılan: <b>{formatNumber(snapshot?.todayWon ?? 0)}₺</b>
+                    </p>
+                    <p>
+                      El #{round?.id ?? "—"} · {formatNumber(price)} kredi / kare
+                    </p>
+                  </article>
+                </div>
+                <article className="tile wt-mycells-tile">
+                  <h3>
+                    Karelerim {myCells.length > 0 && <i className="wt-count">{myCells.length}</i>}
+                  </h3>
+                  {myCells.length ? (
+                    <>
+                      <div className="wt-mycell-list">
+                        {myCells.map((cell) => (
+                          <span key={cell} className={cell === winningCell ? "is-win" : undefined}>
+                            {cell}
+                          </span>
+                        ))}
+                      </div>
+                      <p>
+                        Toplam <b>{formatNumber(myCells.length * price)} kredi</b> ·{" "}
+                        {winningCell && myCells.includes(winningCell) ? "Kazanan kare sizde! 🎉" : "Bol şans!"}
+                      </p>
+                    </>
+                  ) : (
+                    <p>{me ? "Henüz kare almadınız. Ana sayfadaki tablodan kare alabilirsiniz." : "Karelerinizi görmek için giriş yapın."}</p>
+                  )}
+                </article>
+              </div>
+            </SubPage>
+
+            {/* ---------- Sıralama ---------- */}
+            <SubPage index={3} page={page} go={setPage}>
+              <div className="tiles">
+                <article className="tile wide wt-list-tile">
+                  <h3>{rankingRounds > 0 ? `Son ${rankingRounds} elde en çok kazananlar` : "En Çok Kazananlar"}</h3>
+                  {ranking.length === 0 && <p>İlk çekilişin ardından sıralama burada görünecek.</p>}
+                  <ul>
+                    {ranking.map(([name, total], index) => (
+                      <li key={name}>
+                        <span>
+                          {index + 1}. {name === myName ? "Siz" : maskUsername(name)}
+                        </span>
+                        <b>{formatNumber(total)}₺</b>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+                <article className="tile">
+                  <span className="emoji" aria-hidden>
+                    📊
+                  </span>
+                  <h3>Bugünkü Özet</h3>
+                  <ul className="wt-summary">
+                    <li>
+                      <span>Bugün dağıtılan</span>
+                      <b>{formatNumber(snapshot?.todayWon ?? 0)}₺</b>
                     </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="home-live-empty">Henüz kare seçilmedi. İlk kareyi sen al!</p>
-              )}
-              {participants > livePlayers.length && (
-                <p className="home-live-more">+{formatNumber(participants - livePlayers.length)} katılımcı daha</p>
-              )}
-            </section>
-
-            <section id="odul-havuzu" className="home-side-card home-pool scroll-mt-24" aria-label="Ödül havuzu">
-              <h2 className="home-pool-title">Ödül Havuzu</h2>
-              <div className="home-pool-coins" aria-hidden>
-                <span />
-                <span />
-                <span />
-                <span />
-                <span />
+                    <li>
+                      <span>Aktif el</span>
+                      <b>#{round?.id ?? "—"}</b>
+                    </li>
+                    <li>
+                      <span>Katılımcı</span>
+                      <b>{formatNumber(participants)}</b>
+                    </li>
+                    <li>
+                      <span>Satılan kare</span>
+                      <b>
+                        {formatNumber(soldCount)} / {formatNumber(capacity)}
+                      </b>
+                    </li>
+                  </ul>
+                </article>
               </div>
-              <div className="home-pool-amount">
-                {formatNumber(prize)}
-                <small>₺</small>
-              </div>
-              <p className="home-pool-sub">
-                {round ? `El #${round.id} · ${formatNumber(price)} kredi / kare` : "Yeni el bekleniyor"}
-              </p>
-            </section>
+            </SubPage>
 
-            {me?.role === "member" && (
-              <div className="home-chat-slot">
-                <ChatPanel me={me} />
+            {/* ---------- SSS ---------- */}
+            <SubPage index={4} page={page} go={setPage}>
+              <div className="tiles">
+                <article id="bilgilendirme" className="tile wide tile-assistant">
+                  {!assistant.hidden && snapshot ? (
+                    <CroupierAssistant
+                      ready={!!snapshot}
+                      round={round}
+                      now={now}
+                      owners={owners}
+                      myName={myName}
+                      myCellCount={myCells.length}
+                      prize={prize}
+                      price={price}
+                      participants={participants}
+                      minParticipants={minParticipants}
+                      running={running}
+                      maintenance={maintenance}
+                      lastCancelled={lastCancelled}
+                      user={me}
+                      joinBusy={joinBusy}
+                      selectionOpen={selectionOpen}
+                      canSelect={canSelect}
+                      voiceAllowed={assistant.voice}
+                      rules={snapshot.rules ?? []}
+                      infoUrl={snapshot.infoUrl ?? ""}
+                      onJoin={joinGame}
+                      onOpenBoard={() => setFullView(true)}
+                      onFocusBoard={() => setPage(0)}
+                    />
+                  ) : (
+                    <section aria-label="Bilgilendirme" className="wt-ticker-fallback">
+                      <div className="wt-ticker-head">
+                        <Megaphone size={14} aria-hidden /> Bilgilendirme
+                      </div>
+                      <div className="wt-ticker-box">
+                        <InfoTicker rules={snapshot?.rules ?? []} infoUrl={snapshot?.infoUrl ?? ""} />
+                      </div>
+                      {(snapshot?.rules ?? []).length > 0 && (
+                        <ul className="wt-rules">
+                          {(snapshot?.rules ?? []).map((rule, index) => (
+                            <li key={index}>{rule}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  )}
+                </article>
+                <article className="tile">
+                  <span className="emoji" aria-hidden>
+                    🎯
+                  </span>
+                  <h3>Nasıl oynanır?</h3>
+                  <p>
+                    Önce <b>Oyuna Katıl</b>&apos;a basın. Yeterli katılımcıya ulaşılınca kareler açılır; boş bir kareye
+                    dokunun veya adet seçip <b>Rastgele Al</b>&apos;a basın.
+                  </p>
+                  <p>
+                    Her kare <b>{formatNumber(price)} kredi</b>dir.
+                  </p>
+                </article>
+                <article className="tile">
+                  <span className="emoji" aria-hidden>
+                    🍀
+                  </span>
+                  <h3>Kazanan nasıl seçilir?</h3>
+                  <p>
+                    Süre bitince satılan kareler arasından sunucuda rastgele bir kare çekilir. Tam isabet çıkmazsa en yakın
+                    karelere teselli ikramiyesi dağıtılır.
+                  </p>
+                </article>
               </div>
-            )}
-          </aside>
-
-          <div className="home-winners-slot">
-            <InfoPanel winners={snapshot?.winners ?? []} todayWon={snapshot?.todayWon ?? 0} myName={myName} />
+            </SubPage>
           </div>
         </div>
 
         {fullView && capacity > 0 && (
-          <div role="dialog" aria-label="Tüm tablo" className="fixed inset-0 z-[55] flex flex-col gap-2 bg-black p-2 md:p-3">
-            <div className="flex flex-wrap items-center gap-2 md:gap-4">
-              <span className="font-display font-bold text-gold">
-                <span className="max-sm:hidden">Tüm Tablo · </span>
-                {round ? `El #${round.id}` : "Oyun"}
+          <div role="dialog" aria-label="Tüm tablo" className="wt-fullview">
+            <div className="wt-fullview-bar">
+              <span className="wt-fullview-title">
+                <Grid3x3 size={15} aria-hidden /> Tüm Tablo{round ? ` · El #${round.id}` : ""}
               </span>
               <Countdown compact round={round} running={running} serverNow={serverNow} />
-              {/* Top right on phones, end of the toolbar on wider screens */}
-              <button type="button" className="btn btn-outline btn-sm ml-auto md:order-last" onClick={() => setFullView(false)}>
-                <X size={14} /> Kapat
-              </button>
               <Legend />
-              {round?.status === "open" && selectionOpen && !joined && !purchaseOpen && joinButton(true)}
+              {round?.status === "open" && selectionOpen && !joined && !purchaseOpen && joinButton()}
               {round?.status === "open" && selectionOpen && joined && (
-                <span className="text-xs font-extrabold text-gold">Katıldınız</span>
+                <span className="wt-joined-tag">
+                  <Check size={12} aria-hidden /> Katıldınız
+                </span>
               )}
-              {randomControls(true)}
+              {randomControls()}
+              <button
+                type="button"
+                className="icon-btn wt-fullview-close"
+                onClick={() => setFullView(false)}
+                aria-label="Kapat"
+                title="Kapat"
+              >
+                <X size={15} aria-hidden />
+              </button>
             </div>
-            <div className="min-h-0 flex-1">
+            <div className="wt-fullview-board">
               <Board mode="fit" {...boardProps} />
             </div>
+          </div>
+        )}
+
+        {chatOpen && me?.role === "member" && (
+          <div className="wt-overlay" onClick={() => setChatOpen(false)}>
+            <div
+              className="wt-chatbox"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Üye sohbeti"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="icon-btn wt-chat-close"
+                onClick={() => setChatOpen(false)}
+                aria-label="Kapat"
+                title="Kapat"
+              >
+                <X size={15} aria-hidden />
+              </button>
+              <ChatPanel me={me} />
+            </div>
+          </div>
+        )}
+
+        {offline && (
+          <div className="toast is-error" role="alert">
+            Sunucu bağlantısı kesildi, yeniden deneniyor…
           </div>
         )}
 
@@ -866,6 +1157,6 @@ export function GameScreen() {
           />
         )}
       </main>
-    </div>
+    </Stage>
   );
 }

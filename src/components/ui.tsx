@@ -7,6 +7,11 @@ import { formatNumber } from "@/lib/format";
 
 const overlayStack: symbol[] = [];
 
+/** On the home page overlays mount inside the scaled stage so they rotate and scale with it. */
+function overlayHost(): HTMLElement {
+  return document.getElementById("wt-stage") ?? document.body;
+}
+
 /** Escape closes the top-most overlay, the page behind stops scrolling, focus is restored. */
 function useOverlay(open: boolean, onClose: () => void, focusFirstField: boolean) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -83,7 +88,7 @@ export function Modal({
         <div className="p-5">{children}</div>
       </div>
     </div>,
-    document.body,
+    overlayHost(),
   );
 }
 
@@ -167,7 +172,7 @@ export function Drawer({
         <div className="flex-1 overflow-y-auto p-4">{children}</div>
       </div>
     </div>,
-    document.body,
+    overlayHost(),
   );
 }
 

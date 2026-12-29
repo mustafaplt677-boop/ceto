@@ -15,7 +15,7 @@ function timeLabel(at: number) {
   return istanbulDay(date) === istanbulDay(new Date()) ? `Bugün ${time ?? ""}` : `${day ?? ""} ${time ?? ""}`;
 }
 
-/** Horizontal, scrollable winners feed on the home page. */
+/** Winners strip at the bottom of the home stage: horizontally scrollable winner cards. */
 export function InfoPanel({
   winners,
   todayWon,
@@ -51,87 +51,71 @@ export function InfoPanel({
   function scroll(direction: -1 | 1) {
     const el = listRef.current;
     if (!el) return;
-    el.scrollBy({ left: direction * Math.max(260, el.clientWidth * 0.72), behavior: "smooth" });
+    el.scrollBy({ left: direction * 520, behavior: "smooth" });
   }
 
   return (
-    <section id="son-kazananlar" className="home-winners scroll-mt-24" aria-label="Son kazananlar">
-      <div className="home-winners-head">
-        <h2 className="home-section-title">
-          <Trophy size={18} aria-hidden /> Son Kazananlar
-        </h2>
-        <span className="home-today-badge" title="Bugün toplam kazanılan kredi">
-          Bugün: {formatNumber(todayWon)} kredi
-        </span>
+    <section id="son-kazananlar" className="card winners" aria-label="Son kazananlar">
+      <h2>
+        <Trophy size={18} aria-hidden /> Son
+        <br />
+        Kazananlar
+      </h2>
+      <span className="today" title="Bugün toplam kazanılan kredi">
+        Bugün
+        <b>{formatNumber(todayWon)}₺</b>
+      </span>
+      <button
+        type="button"
+        className="arrow"
+        onClick={() => scroll(-1)}
+        disabled={!edges.left}
+        aria-label="Önceki kazananlar"
+        title="Önceki kazananlar"
+      >
+        <ChevronLeft size={16} aria-hidden />
+      </button>
+      <div
+        ref={listRef}
+        className="track"
+        aria-label="Son kazananlar, yatay kaydırarak tümünü görebilirsiniz"
+        tabIndex={0}
+      >
+        {winners.length === 0 && <p>İlk çekilişin ardından kazananlar burada görünecek.</p>}
+        {winners.map((w, index) => {
+          const consolation = w.place !== "full";
+          const winnerLabel = maskUsername(displayName(w.nickname, w.username));
+          const mine = !!myName && w.username === myName;
+          const typeLabel = consolation ? `Teselli · ${PAYOUT_PLACE_LABELS[w.place]}` : "Tam İsabet";
+          return (
+            <article
+              key={`${w.roundId}-${w.place}-${w.username}-${w.cell}-${index}`}
+              className={mine ? "is-mine" : undefined}
+              title={`${winnerLabel} · ${typeLabel}${w.cell > 0 ? ` · Kare ${w.cell}` : ""}`}
+            >
+              <UserAvatar avatar={w.avatar} size={28} className="wt-winner-avatar" />
+              <span>
+                {winnerLabel}
+                {mine && <i>Siz</i>}
+                <b>+{formatNumber(w.prize)}₺</b>
+                <small>
+                  #{w.roundId} · {w.at > 0 ? timeLabel(w.at) : "—"} · {typeLabel}
+                </small>
+              </span>
+            </article>
+          );
+        })}
       </div>
-      {winners.length ? (
-        <div className="home-winners-carousel">
-          <button
-            type="button"
-            className="home-carousel-arrow left"
-            onClick={() => scroll(-1)}
-            disabled={!edges.left}
-            aria-label="Önceki kazananlar"
-            title="Önceki kazananlar"
-          >
-            <ChevronLeft size={20} aria-hidden />
-          </button>
-          <div
-            ref={listRef}
-            className="home-winners-track"
-            aria-label="Son kazananlar, yatay kaydırarak tümünü görebilirsiniz"
-            tabIndex={0}
-          >
-            {winners.map((w, index) => {
-              const consolation = w.place !== "full";
-              const winnerLabel = maskUsername(displayName(w.nickname, w.username));
-              const mine = !!myName && w.username === myName;
-              return (
-                <article
-                  key={`${w.roundId}-${w.place}-${w.username}-${w.cell}-${index}`}
-                  className={`home-winner-card ${mine ? "is-mine" : ""}`}
-                >
-                  <span className="home-winner-avatar">
-                    <UserAvatar avatar={w.avatar} size={58} />
-                  </span>
-                  <div className="home-winner-name" title={winnerLabel}>
-                    {winnerLabel}
-                    {mine && <span className="home-winner-you">Siz</span>}
-                  </div>
-                  <div className="home-winner-amount">
-                    +{formatNumber(w.prize)} <span>₺</span>
-                  </div>
-                  <div className="home-winner-type">
-                    {consolation ? `Teselli · ${PAYOUT_PLACE_LABELS[w.place]}` : "Tam İsabet"}
-                    {w.cell > 0 && (
-                      <>
-                        {" · "}
-                        <strong>Kare {w.cell}</strong>
-                      </>
-                    )}
-                  </div>
-                  <div className="home-winner-time">
-                    El #{w.roundId}
-                    {w.at > 0 && <> · {timeLabel(w.at)}</>}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            className="home-carousel-arrow right"
-            onClick={() => scroll(1)}
-            disabled={!edges.right}
-            aria-label="Sonraki kazananlar"
-            title="Sonraki kazananlar"
-          >
-            <ChevronRight size={20} aria-hidden />
-          </button>
-        </div>
-      ) : (
-        <p className="home-winners-empty">Henüz kazanan yok. İlk kazanan sen ol!</p>
-      )}
+      <button
+        type="button"
+        className="arrow"
+        onClick={() => scroll(1)}
+        disabled={!edges.right}
+        aria-label="Sonraki kazananlar"
+        title="Sonraki kazananlar"
+      >
+        <ChevronRight size={16} aria-hidden />
+      </button>
     </section>
   );
 }
