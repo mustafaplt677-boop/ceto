@@ -32,7 +32,7 @@ const Cell = memo(function Cell({
 });
 
 type BoardProps = {
-  /** "page": 5 columns that flow down with the page. "zoom": fixed scroll area. "fit": every square in the available space. */
+  /** "page": 5 columns that grow downwards inside their own vertical scroll pane. "zoom": fixed scroll area. "fit": every square in the available space. */
   mode: "page" | "zoom" | "fit";
   /** Number of squares on this round's table (dynamic capacity, 1..capacity). */
   capacity: number;
@@ -55,26 +55,22 @@ export const Board = memo(function Board({
   onPick,
 }: BoardProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pageRef = useRef<HTMLDivElement>(null);
 
-  // Bring the winning square into view. The page board scrolls the page itself.
+  // Bring the winning square into view inside its own scroll pane.
   useEffect(() => {
+    if (!winningCell || mode === "fit") return;
     const box = scrollRef.current;
-    if (!winningCell) return;
-    if (mode === "page") {
-      const cell = pageRef.current?.querySelector<HTMLElement>(`[data-cell="${winningCell}"]`);
-      cell?.scrollIntoView({ block: "center", behavior: "smooth" });
-      return;
-    }
     if (!box) return;
     const cell = box.querySelector<HTMLElement>(`[data-cell="${winningCell}"]`);
     if (!cell) return;
+    const boxRect = box.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
     box.scrollTo({
-      left: cell.offsetLeft - box.clientWidth / 2 + cell.offsetWidth / 2,
-      top: cell.offsetTop - box.clientHeight / 2 + cell.offsetHeight / 2,
+      left: mode === "zoom" ? box.scrollLeft + cellRect.left - boxRect.left - box.clientWidth / 2 + cellRect.width / 2 : 0,
+      top: box.scrollTop + cellRect.top - boxRect.top - box.clientHeight / 2 + cellRect.height / 2,
       behavior: "smooth",
     });
-  }, [winningCell, mode]);
+  }, [winningCell, mode, capacity]);
 
   function handleClick(event: MouseEvent) {
     const target = (event.target as HTMLElement).closest<HTMLElement>("[data-cell]");
@@ -100,7 +96,18 @@ export const Board = memo(function Board({
     </div>
   );
 
-  if (mode === "page") return <div ref={pageRef}>{grid}</div>;
+  if (mode === "page") {
+    return (
+      <div
+        ref={scrollRef}
+        className="home-board-scroll"
+        tabIndex={0}
+        aria-label="Kare tahtası, kaydırarak tüm kareleri görebilirsiniz"
+      >
+        {grid}
+      </div>
+    );
+  }
   if (mode === "fit") return grid;
   return (
     <div ref={scrollRef} className="relative max-h-[66vh] min-h-[340px] overflow-auto p-2">

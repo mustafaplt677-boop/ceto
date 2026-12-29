@@ -429,68 +429,70 @@ export function GameScreen() {
           </div>
         )}
 
-        <section className="home-hero" aria-label="Wolt Tombala tanıtım">
-          <div className="home-hero-copy">
-            <span className="home-hero-kicker">Canlı Tombala Heyecanı</span>
-            <h2 className="home-hero-title">
-              Wolt <em>Tombala</em>
-            </h2>
-            <p className="home-hero-slogan">Şansını Dene, Ödülü Kap!</p>
+        <section className="home-top" aria-label="Wolt Tombala tanıtım ve bilgilendirme">
+          <div className="home-hero">
+            <div className="home-hero-copy">
+              <span className="home-hero-kicker">Canlı Tombala Heyecanı</span>
+              <h2 className="home-hero-title">
+                Wolt <em>Tombala</em>
+              </h2>
+              <p className="home-hero-slogan">Şansını Dene, Ödülü Kap!</p>
+            </div>
+            <div className="home-hero-jackpot">
+              <Crown className="home-jackpot-crown" size={36} aria-hidden />
+              <span className="home-jackpot-label">Büyük Ödül</span>
+              <strong className="home-jackpot-value">
+                {formatNumber(prize)}
+                <small>₺</small>
+              </strong>
+              <a href="#oyun-tablosu" className="home-hero-cta">
+                <Play size={16} aria-hidden /> Hemen Oyna!
+              </a>
+            </div>
           </div>
-          <div className="home-hero-jackpot">
-            <Crown className="home-jackpot-crown" size={36} aria-hidden />
-            <span className="home-jackpot-label">Büyük Ödül</span>
-            <strong className="home-jackpot-value">
-              {formatNumber(prize)}
-              <small>₺</small>
-            </strong>
-            <a href="#oyun-tablosu" className="home-hero-cta">
-              <Play size={16} aria-hidden /> Hemen Oyna!
-            </a>
+
+          <div id="bilgilendirme" className="home-assistant home-top-assistant scroll-mt-24">
+            {!assistant.hidden ? (
+              <CroupierAssistant
+                ready={!!snapshot}
+                round={round}
+                now={now}
+                owners={owners}
+                myName={myName}
+                myCellCount={myCells.length}
+                prize={prize}
+                price={price}
+                participants={participants}
+                minParticipants={minParticipants}
+                running={running}
+                maintenance={maintenance}
+                lastCancelled={lastCancelled}
+                user={me}
+                joinBusy={joinBusy}
+                selectionOpen={selectionOpen}
+                canSelect={canSelect}
+                voiceAllowed={assistant.voice}
+                rules={snapshot?.rules ?? []}
+                infoUrl={snapshot?.infoUrl ?? ""}
+                onJoin={joinGame}
+                onOpenBoard={() => setFullView(true)}
+                onFocusBoard={() =>
+                  document.getElementById("oyun-tablosu")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }
+              />
+            ) : (
+              <section aria-label="Bilgilendirme" className="home-side-card home-ticker-card">
+                <div className="flex items-center gap-2">
+                  <Megaphone size={14} className="shrink-0 text-gold" aria-hidden />
+                  <span className="text-[11px] font-extrabold tracking-[0.12em] text-gold uppercase">Bilgilendirme</span>
+                </div>
+                <div className="mt-1 rounded-md border border-line/60 bg-black/25 px-2.5 py-1.5">
+                  <InfoTicker rules={snapshot?.rules ?? []} infoUrl={snapshot?.infoUrl ?? ""} />
+                </div>
+              </section>
+            )}
           </div>
         </section>
-
-        <div id="bilgilendirme" className="home-assistant scroll-mt-24">
-          {!assistant.hidden ? (
-            <CroupierAssistant
-              ready={!!snapshot}
-              round={round}
-              now={now}
-              owners={owners}
-              myName={myName}
-              myCellCount={myCells.length}
-              prize={prize}
-              price={price}
-              participants={participants}
-              minParticipants={minParticipants}
-              running={running}
-              maintenance={maintenance}
-              lastCancelled={lastCancelled}
-              user={me}
-              joinBusy={joinBusy}
-              selectionOpen={selectionOpen}
-              canSelect={canSelect}
-              voiceAllowed={assistant.voice}
-              rules={snapshot?.rules ?? []}
-              infoUrl={snapshot?.infoUrl ?? ""}
-              onJoin={joinGame}
-              onOpenBoard={() => setFullView(true)}
-              onFocusBoard={() =>
-                document.getElementById("oyun-tablosu")?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }
-            />
-          ) : (
-            <section aria-label="Bilgilendirme" className="home-side-card home-ticker-card">
-              <div className="flex items-center gap-2">
-                <Megaphone size={14} className="shrink-0 text-gold" aria-hidden />
-                <span className="text-[11px] font-extrabold tracking-[0.12em] text-gold uppercase">Bilgilendirme</span>
-              </div>
-              <div className="mt-2 rounded-md border border-line/60 bg-black/25 px-2.5 py-1.5">
-                <InfoTicker rules={snapshot?.rules ?? []} infoUrl={snapshot?.infoUrl ?? ""} />
-              </div>
-            </section>
-          )}
-        </div>
 
         <div className="home-layout">
           <aside className="home-left" aria-label="Oyun menüsü ve bilgileri">
@@ -816,18 +818,18 @@ export function GameScreen() {
                 {round ? `El #${round.id} · ${formatNumber(price)} kredi / kare` : "Yeni el bekleniyor"}
               </p>
             </section>
+
+            {me?.role === "member" && (
+              <div className="home-chat-slot">
+                <ChatPanel me={me} />
+              </div>
+            )}
           </aside>
 
           <div className="home-winners-slot">
             <InfoPanel winners={snapshot?.winners ?? []} todayWon={snapshot?.todayWon ?? 0} myName={myName} />
           </div>
         </div>
-
-        {me?.role === "member" && (
-          <div className="home-chat-row">
-            <ChatPanel me={me} />
-          </div>
-        )}
 
         {fullView && capacity > 0 && (
           <div role="dialog" aria-label="Tüm tablo" className="fixed inset-0 z-[55] flex flex-col gap-2 bg-black p-2 md:p-3">
