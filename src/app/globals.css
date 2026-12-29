@@ -2897,3 +2897,702 @@ body:has(.home-root) {
     font-size: 18px;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Mobile 16:9 single-screen layout (landscape phones, e.g. 667x375, 844x390)
+   Header + hero/assistant strip + board + right cards + chat fit one screen;
+   the board and chat scroll inside their own panes.
+   -------------------------------------------------------------------------- */
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 1200px) {
+  html:has(.home-page),
+  body:has(.home-page) {
+    height: 100%;
+    overflow: hidden;
+  }
+  .home-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 42px);
+    overflow: hidden;
+  }
+  .home-footer {
+    display: none;
+  }
+
+  /* Slim header */
+  .home-header {
+    position: relative;
+  }
+  .home-header-inner {
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: 0;
+    height: 42px;
+    padding: 0 10px;
+  }
+  .home-brand {
+    gap: 6px;
+  }
+  .home-brand-mark,
+  .home-brand-mark svg {
+    width: 26px;
+    height: 26px;
+  }
+  .home-brand-text {
+    font-size: 16px;
+  }
+  .home-nav {
+    display: none;
+  }
+  .home-header-user {
+    margin-left: auto;
+  }
+  .home-user-chip {
+    gap: 6px;
+    padding: 2px 8px 2px 2px;
+  }
+  .home-user-avatar {
+    width: 28px;
+    height: 28px;
+  }
+  .home-user-avatar > span {
+    width: 100% !important;
+    height: 100% !important;
+  }
+  .home-user-meta {
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+  }
+  .home-user-name {
+    max-width: 80px;
+    font-size: 11px;
+  }
+  .home-user-points {
+    font-size: 9.5px;
+  }
+  .home-user-chev {
+    display: none;
+  }
+  .home-admin-btn {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 10px;
+  }
+  .home-login {
+    gap: 4px;
+  }
+  .home-login .field {
+    width: 92px;
+    height: 28px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .home-login .home-login-pass {
+    width: 72px;
+  }
+  .home-login .btn {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 10.5px;
+  }
+
+  .home-root {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 5px 7px;
+    overflow: hidden;
+  }
+
+  /* Top strip: compact title + croupier assistant on one row */
+  .home-top {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    height: 64px;
+    margin: 0;
+    padding: 0 6px;
+    border-radius: 13px;
+    background-color: #0a1550;
+    background-image: none;
+    box-shadow:
+      0 6px 16px rgb(2 6 30 / 0.4),
+      inset 0 1px 0 rgb(255 255 255 / 0.12);
+  }
+  .home-top::before {
+    background:
+      radial-gradient(70% 160% at 88% 0%, rgb(255 196 60 / 0.22), transparent 60%),
+      linear-gradient(90deg, #0d1c66 0%, #0b1554 45%, #141250 100%);
+  }
+  .home-hero {
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: 0 8px 0 4px;
+    gap: 0;
+    background: none;
+  }
+  .home-hero-copy {
+    flex: none;
+    padding: 0;
+    text-align: left;
+  }
+  .home-hero-kicker,
+  .home-hero-slogan,
+  .home-hero-jackpot {
+    display: none;
+  }
+  .home-hero-title {
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .home-top-assistant {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+  }
+  .home-top-assistant .croupier-card {
+    height: 100%;
+    padding: 4px 7px;
+    border-radius: 11px;
+  }
+  .home-top-assistant .croupier-card > div {
+    flex-direction: row;
+    align-items: center;
+    gap: 7px;
+    height: 100%;
+  }
+  .home-top-assistant .croupier-avatar {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
+  .home-top-assistant .croupier-live {
+    bottom: -3px;
+    gap: 2px;
+    padding: 0 4px;
+    font-size: 7px;
+    letter-spacing: 0.04em;
+  }
+  .home-top-assistant .croupier-live-dot {
+    width: 3px;
+    height: 3px;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    height: 100%;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    grid-template-areas:
+      "head bubble"
+      "ticker bubble"
+      "chips chips"
+      "rivals rivals";
+    column-gap: 7px;
+    row-gap: 2px;
+    align-content: center;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(1) {
+    min-height: 0;
+    gap: 3px;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(1) > span:nth-child(2) {
+    overflow: hidden;
+    font-size: 9px;
+    letter-spacing: 0.03em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(1) > svg {
+    width: 11px;
+    height: 11px;
+  }
+  .home-top-assistant .croupier-waves {
+    display: none;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(1) > button {
+    width: 19px;
+    height: 19px;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(1) > button svg {
+    width: 11px;
+    height: 11px;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(2) {
+    padding: 0 4px;
+    border-radius: 6px;
+  }
+  .home-top-assistant .info-ticker {
+    height: 20px;
+  }
+  .home-top-assistant .info-ticker-line {
+    gap: 3px;
+    height: 10px;
+    font-size: 9px;
+    line-height: 10px;
+  }
+  .home-top-assistant .info-ticker-bullet {
+    width: 3px;
+    height: 3px;
+  }
+  .home-top-assistant .info-ticker + a {
+    display: none;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(3) {
+    align-items: stretch;
+    gap: 0;
+  }
+  .home-top-assistant .croupier-tag {
+    display: none;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(3) > div {
+    flex: 1 1 auto;
+    flex-basis: auto;
+    min-width: 0;
+  }
+  .home-top-assistant .croupier-bubble {
+    max-height: 38px;
+    padding: 2px 5px;
+    overflow-y: auto;
+    border-left-width: 2px;
+    border-radius: 6px;
+    font-size: 9.5px;
+    line-height: 1.28;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(4) {
+    gap: 4px;
+    padding: 0 0 1px;
+  }
+  .home-top-assistant .croupier-chip,
+  .home-top-assistant .croupier-card .btn-sm {
+    gap: 3px;
+    height: 17px;
+    padding: 0 5px;
+    font-size: 8.5px;
+  }
+  .home-top-assistant .croupier-chip svg,
+  .home-top-assistant .croupier-card .btn-sm svg {
+    width: 9px;
+    height: 9px;
+  }
+  .home-top-assistant .croupier-card > div > div:last-child > :nth-child(5) {
+    max-height: 40px;
+    padding: 2px 5px;
+    font-size: 9px;
+  }
+
+  /* Main grid: board left, pool + chat right */
+  .home-layout {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr) clamp(160px, 23vw, 196px);
+    grid-template-areas: "game right";
+    gap: 6px;
+    min-height: 0;
+    align-items: stretch;
+  }
+  .home-left,
+  .home-winners-slot {
+    display: none;
+  }
+
+  /* Center game card */
+  .home-game {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    padding: 6px 8px;
+    overflow: hidden;
+    border-radius: 14px;
+  }
+  .home-game-head {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .home-countdown {
+    flex: 1 1 0;
+    gap: 6px;
+    min-width: 0;
+  }
+  .home-clock-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .home-clock-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+  .home-countdown > div {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .home-countdown-label {
+    gap: 3px;
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .home-countdown-label span {
+    padding: 1px 4px;
+    font-size: 8px;
+    letter-spacing: 0.02em;
+  }
+  .home-countdown-time {
+    font-size: 21px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .home-countdown-time.is-static {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+  .home-countdown-hint {
+    display: none;
+  }
+  .home-game-head-side {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .home-round-badge {
+    gap: 3px;
+    padding: 2px 6px;
+    font-size: 9px;
+  }
+  .home-fullbtn {
+    gap: 3px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 7px;
+    font-size: 9.5px;
+  }
+  .home-fullbtn svg {
+    width: 11px;
+    height: 11px;
+  }
+  .home-alerts {
+    flex: 0 0 auto;
+    gap: 3px;
+    max-height: 40px;
+    margin-top: 4px;
+    overflow-y: auto;
+  }
+  .home-alert {
+    padding: 3px 6px;
+    border-radius: 6px;
+    font-size: 9px;
+  }
+  .home-progress {
+    flex: 0 0 auto;
+    margin-top: 4px;
+    padding: 3px 7px;
+    border-radius: 9px;
+  }
+  .home-progress-top {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .home-progress-title {
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 9px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .home-progress-title svg {
+    width: 11px;
+    height: 11px;
+  }
+  .home-progress-count {
+    flex-shrink: 0;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .home-progress-bar {
+    height: 4px;
+    margin-top: 3px;
+  }
+  .home-progress-msg,
+  .home-progress-meta {
+    display: none;
+  }
+  .home-game-body {
+    display: flex;
+    flex: 1 1 0;
+    grid-template-columns: none;
+    gap: 0;
+    align-items: stretch;
+    min-height: 0;
+    margin-top: 4px;
+  }
+  .home-tombola {
+    display: none;
+  }
+  .home-board-wrap {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .home-board-head {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-bottom: 3px;
+  }
+  .home-board-title {
+    overflow: hidden;
+    font-size: 10px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .home-board-title span {
+    font-size: 8.5px;
+  }
+  .home-legend {
+    display: none;
+  }
+  .home-board-scroll {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 1px 7px 2px 1px;
+    border-radius: 9px;
+    scrollbar-width: thin;
+  }
+  .home-board-scroll::-webkit-scrollbar {
+    width: 7px;
+  }
+  .home-board-scroll::-webkit-scrollbar-thumb {
+    border-width: 1.5px;
+  }
+  .home-root .board-page {
+    gap: 5px;
+  }
+  .home-root .board-page .cell {
+    min-height: 0;
+    aspect-ratio: 1 / 0.68;
+    padding: 2px 2px 1px;
+    border-width: 1.5px;
+    border-radius: 9px;
+    box-shadow:
+      0 3px 0 #6d79cc,
+      0 4px 8px rgb(1 4 26 / 0.3),
+      inset 0 1px 0 rgb(255 255 255 / 0.9);
+  }
+  .home-root .board-page .cell-num {
+    font-size: clamp(15px, 4.2vh, 22px);
+  }
+  .home-root .board-page .cell-owner {
+    margin-top: 0;
+    font-size: 7.5px;
+  }
+  .home-root .board-page .cell[data-state="sold"] .cell-num,
+  .home-root .board-page .cell[data-state="mine"] .cell-num {
+    font-size: clamp(13px, 3.4vh, 18px);
+  }
+  .home-root .board-page .cell[data-state="free"]:hover {
+    transform: none;
+  }
+  .home-buybar {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 4px;
+    padding-top: 5px;
+  }
+  .home-qty {
+    flex: 0 1 160px;
+    gap: 4px;
+    height: 36px;
+    padding: 2px 4px;
+    border-radius: 10px;
+  }
+  .home-qty-static {
+    flex: 0 1 140px;
+  }
+  .home-qty-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .home-qty-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+  .home-qty-main {
+    gap: 3px;
+    font-size: 10.5px;
+  }
+  .home-qty-main svg {
+    width: 12px;
+    height: 12px;
+  }
+  .home-qty-sub {
+    font-size: 9px;
+  }
+  .home-cta {
+    flex: 1 1 0;
+    gap: 5px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 14px;
+    box-shadow:
+      0 3px 0 #b26b00,
+      0 5px 12px rgb(255 160 20 / 0.3),
+      inset 0 1px 0 rgb(255 255 255 / 0.65);
+  }
+  .home-cta svg {
+    width: 15px;
+    height: 15px;
+  }
+  .home-joined-note {
+    display: none;
+  }
+
+  /* Right column: pool on top, scrollable chat under it */
+  .home-right {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .home-live {
+    display: none;
+  }
+  .home-pool {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+    border-radius: 12px;
+    text-align: left;
+  }
+  .home-pool-title {
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+  .home-pool-coins {
+    display: none;
+  }
+  .home-pool-amount {
+    margin: 0;
+    font-size: 19px;
+    line-height: 1.1;
+    text-align: left;
+    text-shadow:
+      0 2px 0 #7d3e00,
+      0 0 12px rgb(255 190 45 / 0.45);
+  }
+  .home-pool-sub {
+    display: none;
+  }
+  .home-chat-slot {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .home-chat-slot > section {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    height: 100%;
+    padding: 5px 6px;
+    border-radius: 12px;
+  }
+  .home-chat-slot > section > h2 {
+    flex: 0 0 auto;
+    margin: 0;
+    font-size: 8.5px;
+    line-height: 1.2;
+  }
+  .home-chat-slot > section > h2 > span:last-child {
+    display: none;
+  }
+  .home-chat-slot > section > div.relative {
+    flex: 0 0 auto;
+    margin-top: 0;
+  }
+  .home-chat-slot .field {
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 7px;
+    font-size: 10px;
+  }
+  .home-chat-slot .absolute {
+    max-height: 150px;
+    background: #0d1017;
+    z-index: 60;
+  }
+  .home-chat-slot .h-56 {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    margin-top: 0;
+    padding: 3px 4px;
+    border-radius: 7px;
+    overflow-y: auto;
+  }
+  .home-chat-slot .h-56 > p {
+    padding-top: 6px;
+    font-size: 9px;
+  }
+  .home-chat-slot .h-56 ul {
+    margin-top: 0;
+  }
+  .home-chat-slot .h-56 ul > li {
+    gap: 4px;
+  }
+  .home-chat-slot .h-56 ul > li > div {
+    max-width: 92%;
+    padding: 2px 5px;
+    border-radius: 6px;
+    font-size: 9.5px;
+    line-height: 1.25;
+  }
+  .home-chat-slot .h-56 ul > li > div > div {
+    gap: 4px;
+    margin-bottom: 0;
+    font-size: 8px;
+  }
+  .home-chat-slot form {
+    flex: 0 0 auto;
+    align-items: stretch;
+    gap: 3px;
+    margin-top: 0;
+  }
+  .home-chat-slot textarea.field {
+    height: 26px;
+    min-height: 26px;
+    padding: 3px 6px;
+    font-size: 10.5px;
+    line-height: 1.2;
+  }
+  .home-chat-slot form button {
+    height: 26px !important;
+    width: 26px !important;
+  }
+  .home-chat-slot form button svg {
+    width: 12px;
+    height: 12px;
+  }
+  .home-chat-slot > section > div.mt-1 {
+    display: none;
+  }
+}
