@@ -3596,3 +3596,191 @@ body:has(.home-root) {
     display: none;
   }
 }
+
+
+/* =====================================================================
+   Neon Wolt Tombala Oyun Paneli - Exact Visual Layout Revision (v2)
+   ===================================================================== */
+:root {
+  --wt-bg: #050a24;
+  --wt-card: rgba(10, 20, 62, 0.88);
+  --wt-card-border: rgba(56, 148, 255, 0.42);
+  --wt-gold: #ffd23f;
+  --wt-gold-deep: #ff9d00;
+  --wt-neon-blue: #1a8cff;
+  --wt-neon-purple: #8b3dff;
+}
+
+@media (min-width: 1024px) {
+  .home-page {
+    background:
+      radial-gradient(circle at 12% 18%, rgba(26, 140, 255, 0.28), transparent 36%),
+      radial-gradient(circle at 88% 12%, rgba(139, 61, 255, 0.25), transparent 36%),
+      linear-gradient(180deg, #060d2d 0%, #050a24 100%) !important;
+    overflow-x: clip;
+  }
+
+  .home-root {
+    max-width: 1520px !important;
+    padding: 12px 18px 20px !important;
+  }
+
+  /* Header Bar */
+  .home-header {
+    background: rgba(6, 13, 45, 0.94) !important;
+    border-bottom: 1px solid rgba(56, 148, 255, 0.35) !important;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45) !important;
+  }
+
+  /* Top Hero Banner - Full Width Neon Style */
+  .home-top {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .home-hero {
+    width: 100% !important;
+    min-height: 190px !important;
+    border-radius: 18px !important;
+    border: 2px solid rgba(56, 148, 255, 0.55) !important;
+    box-shadow: 0 0 28px rgba(26, 140, 255, 0.28), inset 0 0 24px rgba(26, 140, 255, 0.14) !important;
+    padding: 20px 28px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .home-hero-jackpot {
+    border: 2px solid #ffd23f !important;
+    border-radius: 16px !important;
+    background: linear-gradient(180deg, rgba(64, 34, 4, 0.92), rgba(32, 16, 2, 0.95)) !important;
+    box-shadow: 0 0 24px rgba(255, 210, 63, 0.42), inset 0 0 12px rgba(255, 210, 63, 0.22) !important;
+    padding: 12px 22px !important;
+    min-width: 220px !important;
+    text-align: center !important;
+  }
+
+  .home-hero-cta {
+    background: linear-gradient(180deg, #ffe259 0%, #ffa700 100%) !important;
+    color: #16120a !important;
+    font-weight: 800 !important;
+    border-radius: 999px !important;
+    box-shadow: 0 4px 16px rgba(255, 167, 0, 0.45) !important;
+  }
+
+  /* Compact Assistant Bar below Hero (does not push board off-screen) */
+  .home-top-assistant {
+    padding: 8px 14px !important;
+    border-radius: 12px !important;
+    border: 1px solid rgba(56, 148, 255, 0.35) !important;
+    background: rgba(8, 16, 52, 0.85) !important;
+  }
+
+  /* 3-Column Exact Neon Grid: Left Menu/Invite/Info | Center Tombola + 5x5 Board | Right Live + Pool */
+  .home-layout {
+    display: grid !important;
+    grid-template-columns: 230px minmax(0, 1fr) 268px !important;
+    gap: 14px !important;
+    align-items: start !important;
+  }
+
+  .home-left,
+  .home-right {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    min-width: 0 !important;
+  }
+
+  /* Left Menu Card */
+  .home-left .home-menu {
+    display: block !important;
+    background: var(--wt-card) !important;
+    border: 1.5px solid var(--wt-card-border) !important;
+    border-radius: 14px !important;
+    padding: 8px !important;
+    box-shadow: 0 0 18px rgba(26, 140, 255, 0.16) !important;
+  }
+
+  .home-left .home-menu-link.is-active {
+    background: linear-gradient(90deg, #1a8cff 0%, #0d58c8 100%) !important;
+    border-radius: 10px !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 14px rgba(26, 140, 255, 0.45) !important;
+  }
+
+  /* Purple Invite Card */
+  .home-invite {
+    background: linear-gradient(160deg, #5d21b6 0%, #2d1266 100%) !important;
+    border: 1.5px solid rgba(185, 118, 255, 0.6) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 0 20px rgba(139, 61, 255, 0.3) !important;
+    padding: 14px !important;
+  }
+
+  .home-invite-btn {
+    background: linear-gradient(180deg, #ffe259 0%, #ffa700 100%) !important;
+    color: #16120a !important;
+    font-weight: 800 !important;
+    border-radius: 999px !important;
+  }
+
+  /* Left Info Card */
+  .home-side-card {
+    background: var(--wt-card) !important;
+    border: 1.5px solid var(--wt-card-border) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 0 16px rgba(26, 140, 255, 0.12) !important;
+  }
+
+  /* Center Neon Blue Game Panel */
+  .home-game {
+    background: linear-gradient(180deg, rgba(10, 46, 130, 0.92) 0%, rgba(6, 22, 74, 0.95) 100%) !important;
+    border: 2px solid #2ea1ff !important;
+    border-radius: 18px !important;
+    box-shadow: 0 0 32px rgba(26, 140, 255, 0.38), inset 0 0 24px rgba(46, 161, 255, 0.18) !important;
+    padding: 16px 18px !important;
+  }
+
+  .home-game-body {
+    display: grid !important;
+    grid-template-columns: minmax(190px, 240px) minmax(0, 1fr) !important;
+    gap: 18px !important;
+    align-items: center !important;
+  }
+
+  /* Big Glossy Gold Join CTA */
+  .home-cta {
+    background: linear-gradient(180deg, #ffe566 0%, #ff9d00 100%) !important;
+    color: #1c1300 !important;
+    font-weight: 900 !important;
+    border-radius: 14px !important;
+    box-shadow: 0 6px 22px rgba(255, 166, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.65) !important;
+  }
+
+  /* Right Purple-Gold Prize Pool Card */
+  .home-pool {
+    background: linear-gradient(160deg, #5d21b6 0%, #2b115c 100%) !important;
+    border: 1.5px solid rgba(255, 210, 63, 0.55) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 0 22px rgba(139, 61, 255, 0.32) !important;
+    text-align: center !important;
+    padding: 14px !important;
+  }
+
+  .home-pool-amount {
+    color: #ffd23f !important;
+    text-shadow: 0 0 14px rgba(255, 210, 63, 0.55) !important;
+  }
+
+  /* Bottom Winners Horizontal Strip */
+  .home-winners-slot {
+    margin-top: 14px !important;
+    border-radius: 16px !important;
+    border: 1.5px solid rgba(56, 148, 255, 0.42) !important;
+    background: rgba(8, 16, 52, 0.9) !important;
+    box-shadow: 0 0 20px rgba(26, 140, 255, 0.16) !important;
+  }
+}
