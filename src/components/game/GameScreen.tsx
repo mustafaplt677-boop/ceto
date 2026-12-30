@@ -58,6 +58,7 @@ import { CroupierAssistant } from "./CroupierAssistant";
 import { InfoPanel } from "./InfoPanel";
 import { InfoTicker } from "./InfoTicker";
 import { Stage } from "./Stage";
+import { holidaySchedule, NewYearShow, StageMedia } from "./StageMedia";
 import { TombolaArt } from "./TombolaArt";
 import { useGameState, useServerClock, type Celebration } from "./useGameState";
 import { WinnerOverlay } from "./WinnerOverlay";
@@ -237,6 +238,9 @@ export function GameScreen() {
       : null;
   const extraJoinEnded = !!round?.extraJoinEndsAt && !purchaseOpen && (round.extraJoinEndsAt ?? 0) <= now;
   const canSelect = selectionOpen && purchaseOpen && joined;
+  // Before number selection opens in each round (join / extra join phase) the penguin video plays.
+  const joining = !!round && round.status === "open" && !round.purchaseOpen;
+  const fireworksShow = holidaySchedule(now).fireworks;
   const winningCell = round?.status === "drawn" ? round.winningCell : null;
   const myName = me?.username ?? null;
   const soldCount = owners.size;
@@ -434,25 +438,6 @@ export function GameScreen() {
     setQuantity(RANDOM_QUANTITIES[next]);
   }
 
-  function quickPlay() {
-    if (joined) void buyRandom();
-    else void joinGame();
-  }
-
-  async function copyInvite() {
-    const link = typeof window !== "undefined" ? window.location.origin : "";
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(link);
-        toast.success("Davet bağlantısı kopyalandı. Arkadaşlarınla paylaş!");
-      } else {
-        toast.info(`Davet bağlantısı: ${link}`);
-      }
-    } catch {
-      toast.info(`Davet bağlantısı: ${link}`);
-    }
-  }
-
   function toggleFullscreen() {
     if (document.fullscreenElement) {
       void document.exitFullscreen();
@@ -627,26 +612,11 @@ export function GameScreen() {
                   <Crown className="jackpot-crown" size={24} aria-hidden />
                   <span>Büyük Ödül</span>
                   <strong>{formatNumber(prize)}₺</strong>
-                  <button type="button" onClick={quickPlay} disabled={joinBusy || randomBusy}>
-                    Hemen Oyna!
-                  </button>
+                  <StageMedia now={now} roundId={round?.id ?? null} joining={joining} />
                 </div>
               </section>
 
-              <aside className="left" aria-label="Davet ve oyun bilgileri">
-                <section className="card invite">
-                  <span className="invite-gift" aria-hidden>
-                    🎁
-                  </span>
-                  <div>
-                    Davet Et
-                    <br />
-                    Arkadaşını Çağır!
-                  </div>
-                  <button type="button" className="gold-pill" onClick={() => void copyInvite()}>
-                    Davet Et
-                  </button>
-                </section>
+              <aside className="left" aria-label="Oyun bilgileri">
                 <section className="card info">
                   <h2>
                     <Zap size={15} aria-hidden /> Oyun Bilgileri
@@ -1088,7 +1058,7 @@ export function GameScreen() {
         </div>
 
         {fullView && capacity > 0 && (
-          <div role="dialog" aria-label="Tüm tablo" className="wt-fullview">
+          <div role="dialog" aria-label="Tüm tablo" className="wt-fullview" data-cols={capacity <= 180 ? 10 : 50}>
             <div className="wt-fullview-bar">
               <span className="wt-fullview-title">
                 <Grid3x3 size={15} aria-hidden /> Tüm Tablo{round ? ` · El #${round.id}` : ""}
@@ -1140,6 +1110,8 @@ export function GameScreen() {
             </div>
           </div>
         )}
+
+        {fireworksShow && <NewYearShow />}
 
         {offline && (
           <div className="toast is-error" role="alert">

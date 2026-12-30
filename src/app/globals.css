@@ -698,6 +698,7 @@ body:has(.wt-stage) {
   .wt-viewport {
     position: fixed;
     inset: 0;
+    height: 100dvh;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background:
       radial-gradient(circle at 15% 15%, #152b86, transparent 45%),
@@ -1334,7 +1335,7 @@ body:has(.wt-stage) {
     grid-template-columns: auto auto;
     align-items: center;
     column-gap: 12px;
-    padding: 8px 14px;
+    padding: 8px 12px 8px 14px;
     border: 2px solid #ffcf3d;
     border-radius: 14px;
     background: #3a1d06f0;
@@ -1349,24 +1350,42 @@ body:has(.wt-stage) {
     fill: currentColor;
   }
   .wt-stage .jackpot span {
+    grid-column: 1;
     color: #ffe07a;
     font-size: 12px;
     font-weight: 900;
   }
   .wt-stage .jackpot strong {
     grid-row: 2;
+    grid-column: 1;
     color: #ffd23f;
     font-size: 30px;
     font-weight: 1000;
     line-height: 1.1;
     text-shadow: 0 2px 0 #8a4a00;
   }
-  .wt-stage .jackpot button {
+  .wt-stage .media-slot {
+    position: relative;
     grid-area: 1 / 2 / 3 / 3;
-    height: 34px;
-    padding: 0 14px;
+    width: 92px;
+    height: 52px;
+    overflow: hidden;
+    border: 1.5px solid #ffd23fcc;
+    border-radius: 10px;
+    background: #0a143e;
+    box-shadow: 0 0 12px #ffb02066;
   }
-  .wt-stage .jackpot button,
+  .wt-stage .media-fill {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  .wt-stage .media-penguin {
+    object-position: 50% 30%;
+  }
   .wt-stage .gold-pill {
     border-radius: 99px;
     background: linear-gradient(#ffe566, #ffa700);
@@ -1375,7 +1394,6 @@ body:has(.wt-stage) {
     font-weight: 900;
     white-space: nowrap;
   }
-  .wt-stage .jackpot button:disabled,
   .wt-stage .gold-pill:disabled {
     opacity: 0.5;
   }
@@ -1413,23 +1431,6 @@ body:has(.wt-stage) {
   }
   .wt-stage .right {
     grid-area: right;
-  }
-  .wt-stage .invite {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    padding: 7px;
-    border-color: #b976ff99;
-    background: linear-gradient(160deg, #5d21b6, #2d1266);
-    text-align: center;
-    font-size: 12px;
-    font-weight: 900;
-    line-height: 1.2;
-  }
-  .wt-stage .invite-gift {
-    font-size: 40px;
-    line-height: 1.1;
   }
   .wt-stage .info {
     flex: 1;
@@ -1665,17 +1666,17 @@ body:has(.wt-stage) {
     scrollbar-width: thin;
   }
   .wt-stage .board-page {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    grid-auto-rows: 46px;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-auto-rows: 44px;
     gap: 5px;
     align-content: start;
   }
   .wt-stage .board-page .cell {
-    padding: 2px;
+    padding: 1px;
     border: 2px solid #8494ffa6;
-    border-radius: 8px;
+    border-radius: 7px;
     background: linear-gradient(#fff, #d3d9ff);
-    box-shadow: 0 3px 0 #6d79cc;
+    box-shadow: 0 2px 0 #6d79cc;
     color: #12207a;
     line-height: 1;
     transition:
@@ -1685,19 +1686,19 @@ body:has(.wt-stage) {
       transform 0.06s;
   }
   .wt-stage .board-page .cell-num {
-    font-size: 22px;
+    font-size: 17px;
     font-weight: 1000;
     line-height: 1;
   }
   .wt-stage .board-page .cell-owner {
     padding: 0 2px;
-    font-size: 8.5px;
+    font-size: 8px;
     font-weight: 900;
     line-height: 1.1;
   }
   .wt-stage .board-page:not([data-locked]) .cell[data-state="free"]:active {
     transform: translateY(2px);
-    box-shadow: 0 1px 0 #6d79cc;
+    box-shadow: 0 0 0 #6d79cc;
   }
   .wt-stage .board-page .cell[data-state="free"]:hover {
     border-color: #ffd23f;
@@ -1707,13 +1708,13 @@ body:has(.wt-stage) {
   .wt-stage .board-page .cell[data-state="sold"] {
     border-color: #5a4bb0;
     background: linear-gradient(#4b3a91, #2c1f68);
-    box-shadow: 0 3px 0 #1b1248;
+    box-shadow: 0 2px 0 #1b1248;
     color: #cfc4ff;
     cursor: default;
   }
   .wt-stage .board-page .cell[data-state="sold"] .cell-num {
     color: #ffe08a;
-    font-size: 17px;
+    font-size: 15px;
   }
   .wt-stage .board-page .cell-owner {
     color: #cfc4ff;
@@ -1722,13 +1723,13 @@ body:has(.wt-stage) {
     border-color: #ffd23f;
     background: linear-gradient(#ffe875, #ffaa1f);
     box-shadow:
-      0 3px 0 #b26b00,
+      0 2px 0 #b26b00,
       0 0 12px #ffc42888;
     color: #2a1800;
     cursor: default;
   }
   .wt-stage .board-page .cell[data-state="mine"] .cell-num {
-    font-size: 17px;
+    font-size: 15px;
   }
   .wt-stage .board-page .cell[data-state="mine"] .cell-owner {
     color: #2a1800;
@@ -1749,7 +1750,7 @@ body:has(.wt-stage) {
     animation: cell-win 1s ease-in-out infinite;
   }
   .wt-stage .board-page .cell[data-win] .cell-num {
-    font-size: 18px;
+    font-size: 15px;
     color: #fff;
   }
   .wt-stage .board-page .cell[data-win] .cell-num::before {
@@ -1761,7 +1762,7 @@ body:has(.wt-stage) {
   .wt-stage .board-page[data-locked] .cell[data-state="free"]:not([data-win]) {
     border-color: #3e4fa8;
     background: linear-gradient(#e3e7ff, #bcc5f2);
-    box-shadow: 0 3px 0 #5a66b8;
+    box-shadow: 0 2px 0 #5a66b8;
     color: #3b4aa0;
     cursor: not-allowed;
   }
@@ -2425,6 +2426,22 @@ body:has(.wt-stage) {
     word-break: normal;
     text-overflow: ellipsis;
   }
+  /* Small tables (up to 180 squares) keep 10 squares per row in the full board view too. */
+  .wt-stage .wt-fullview[data-cols="10"] .board-fit {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .wt-stage .wt-fullview[data-cols="10"] .board-fit .cell {
+    border-width: 2px;
+    border-radius: 6px;
+  }
+  .wt-stage .wt-fullview[data-cols="10"] .board-fit .cell-num {
+    font-size: 12px;
+  }
+  .wt-stage .wt-fullview[data-cols="10"] .board-fit .cell-owner {
+    padding: 0 2px;
+    font-size: 9px;
+  }
 
   /* ---------- Chat overlay ---------- */
   .wt-stage .wt-overlay {
@@ -2516,6 +2533,59 @@ body:has(.wt-stage) {
     border-color: #ff6b6b;
     color: #ffd0cc;
   }
+
+  /* ---------- New Year show (fireworks, greeting, heart) ---------- */
+  .wt-stage .wt-ny-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 68;
+    overflow: hidden;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 110%, rgb(28 22 96 / 0.55), rgb(2 5 26 / 0.82));
+  }
+  .wt-stage .wt-ny-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .wt-stage .wt-ny-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+  .wt-stage .wt-ny-title {
+    color: #ffe566;
+    font-size: 60px;
+    font-weight: 1000;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-shadow:
+      0 3px 0 #8a4a00,
+      0 0 26px #ffb020,
+      0 0 60px #ff5c50;
+    animation: wt-ny-blink 1.2s linear infinite;
+  }
+  .wt-stage .wt-ny-heart {
+    width: 132px;
+    height: 124px;
+    filter: drop-shadow(0 0 16px rgb(255 92 120 / 0.75));
+    animation:
+      wt-ny-pop 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both,
+      wt-ny-beat 1.5s ease-in-out 0.7s infinite;
+  }
+  .wt-stage .wt-ny-heart svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .wt-stage .wt-ny-heart text {
+    font-family: "Nunito Variable", sans-serif;
+  }
 }
 
 /* Tailwind utilities that need a more specific value inside the stage (same layer, later rules win). */
@@ -2546,5 +2616,34 @@ body:has(.wt-stage) {
 @keyframes blink {
   50% {
     opacity: 0.6;
+  }
+}
+@keyframes wt-ny-blink {
+  0%,
+  49.99% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.15;
+  }
+}
+@keyframes wt-ny-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes wt-ny-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
   }
 }

@@ -29,6 +29,36 @@ export function Stage({ children }: { children: ReactNode }) {
     return () => observer.disconnect();
   }, []);
 
+  // On phones held sideways the game takes over the whole screen automatically.
+  useEffect(() => {
+    if (!window.matchMedia("(pointer: coarse)").matches) return;
+    const root = document.documentElement;
+    if (!root.requestFullscreen) return;
+    let entered = false;
+    const onFullscreenChange = () => {
+      if (document.fullscreenElement) entered = true;
+    };
+    const tryFullscreen = () => {
+      if (entered || document.fullscreenElement) return;
+      if (window.innerWidth <= window.innerHeight) return;
+      try {
+        const result = root.requestFullscreen({ navigationUI: "hide" });
+        if (result && typeof result.catch === "function") result.catch(() => {});
+      } catch {
+        // Browsers that require a direct tap: the pointerdown listener retries.
+      }
+    };
+    tryFullscreen();
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("pointerdown", tryFullscreen, { passive: true });
+    window.addEventListener("orientationchange", tryFullscreen);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      window.removeEventListener("pointerdown", tryFullscreen);
+      window.removeEventListener("orientationchange", tryFullscreen);
+    };
+  }, []);
+
   return (
     <div className="wt-viewport">
       <div ref={ref} className="wt-viewport-inner">
